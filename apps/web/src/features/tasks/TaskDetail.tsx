@@ -211,6 +211,24 @@ export function TaskDetail({
                 <Badge className={deliveryTone(row.delivery)}>{row.delivery}</Badge>
               </div>
               <h2>{cap?.question || q?.question}</h2>
+              <div className="line">
+                <code>{row.key}</code>
+                <Button
+                  aria-label="复制业务键"
+                  variant="iconButton"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(row.key);
+                      copy("已复制");
+                    } catch {
+                      copy("请手动复制业务键");
+                    }
+                  }}
+                >
+                  <IconCopyStroked aria-hidden="true" />
+                </Button>
+                <span role="status">{copied}</span>
+              </div>
               <Pairs
                 items={{
                   业务日: row.day,
@@ -219,6 +237,11 @@ export function TaskDetail({
                   ...(row.version && { 生效版本: `V${row.version}` }),
                 }}
               />
+              {q && (
+                <small>
+                  {q.intent_id} · {q.intent_type} · {q.scenario}
+                </small>
+              )}
             </div>
             {!row.readOnly && row.warnings.includes("缺少离线补采样本") && (
               <Callout tone="warning">暂无可用的补采数据。</Callout>
@@ -279,6 +302,17 @@ export function TaskDetail({
                 <section>
                   <h4>采集原文</h4>
                   <div className="traceBody">
+                    <div className="traceMeta">
+                      <code>{cap.capture_id}</code>
+                      <small>{stamp(cap.captured_at)}</small>
+                    </div>
+                    <div className="traceMeta">
+                      <span>
+                        {source && `${source.connector_id} · `}
+                        {recollected ? "离线补采" : "离线回放"}
+                      </span>
+                      <span>HTTP {cap.http_status ?? "不适用"}</span>
+                    </div>
                     <p className="raw">
                       <MarkedAnswer
                         raw={cap.raw_answer}
@@ -306,6 +340,12 @@ export function TaskDetail({
                           {check?.problem || "校验通过"}
                         </Badge>
                       </div>
+                      {selectedCall && (
+                        <div className="traceMeta">
+                          <span>模型 {selectedCall.model ?? "—"}</span>
+                          <span>耗时 {modelDuration(selectedCall.durationMs) ?? "—"}</span>
+                        </div>
+                      )}
                       <div className="answerFlags">
                         <Pairs
                           items={{
@@ -360,58 +400,8 @@ export function TaskDetail({
             ) : (
               <p className="noCapture">暂无采集回答，无法进行分析。</p>
             )}
-            <Collapse className="taskTrace" motion={false} lazyRender expandIconPosition="left">
-              <Collapse.Panel itemKey="trace" header="技术信息">
-                <div className="traceMeta">
-                  <span>
-                    业务键 <code>{row.key}</code>
-                  </span>
-                  <Button
-                    aria-label="复制业务键"
-                    variant="iconButton"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(row.key);
-                        copy("已复制");
-                      } catch {
-                        copy("请手动复制业务键");
-                      }
-                    }}
-                  >
-                    <IconCopyStroked aria-hidden="true" />
-                  </Button>
-                  <span role="status">{copied}</span>
-                </div>
-                {q && (
-                  <div className="traceMeta">
-                    意图 {q.intent_id} · {q.intent_type} · {q.scenario}
-                  </div>
-                )}
-                {cap && (
-                  <>
-                    <div className="traceMeta">
-                      <span>
-                        采集编号 <code>{cap.capture_id}</code>
-                      </span>
-                      <small>{stamp(cap.captured_at)}</small>
-                    </div>
-                    <div className="traceMeta">
-                      <span>
-                        {source && `${source.connector_id} · `}
-                        {recollected ? "离线补采" : "离线回放"}
-                      </span>
-                      <span>HTTP {cap.http_status ?? "不适用"}</span>
-                    </div>
-                    {selectedCall && (
-                      <div className="traceMeta">
-                        <span>模型 {selectedCall.model ?? "—"}</span>
-                        <span>耗时 {modelDuration(selectedCall.durationMs) ?? "—"}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-              </Collapse.Panel>
-              {item.attempts.length > 0 && (
+            {item.attempts.length > 0 && (
+              <Collapse className="taskTrace" motion={false} lazyRender expandIconPosition="left">
                 <Collapse.Panel itemKey="history" header={`执行历史（${row.attempts} 次）`}>
                   {item.attempts
                     .slice()
@@ -439,8 +429,8 @@ export function TaskDetail({
                       );
                     })}
                 </Collapse.Panel>
-              )}
-            </Collapse>
+              </Collapse>
+            )}
           </div>
           {!stopTracking && (unconfirmed || (blocked && !sending)) && (
             <Callout tone="warning" role="alert">

@@ -324,7 +324,6 @@ test("offline import, inclusive dates, inspection, evidence and recovery", async
   async function openTask(key: string) {
     await search.fill(key);
     await page.locator("button.taskRow").click();
-    await detail.getByText("技术信息").click();
     await expect(detail.getByText(key, { exact: true })).toBeVisible();
   }
   await history.getByRole("button", { name: "P007|ChatGPT|2026-10-10" }).click();
@@ -334,8 +333,7 @@ test("offline import, inclusive dates, inspection, evidence and recovery", async
     "true",
   );
   const capture = detail.locator(".traceMeta code").filter({ hasText: /^CAP-/ });
-  await expect(capture).toHaveCount(0);
-  await detail.getByText("技术信息").click();
+  await expect(detail.getByText("技术信息")).toHaveCount(0);
   await expect(detail.getByText("P007|ChatGPT|2026-10-10", { exact: true })).toBeVisible();
   await expect(capture).toHaveText("CAP-0010-01");
   await detail.getByRole("button", { name: /V2.*生效/ }).click();

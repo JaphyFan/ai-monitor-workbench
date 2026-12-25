@@ -730,8 +730,7 @@ test("missing tasks show the recovery action without empty trace fields", async 
   fireEvent.click(list().getByRole("button", { name: /P02/ }));
   const drawer = within(screen.getByRole("dialog", { name: "任务详情" }));
   expect(await drawer.findByRole("button", { name: "补采" })).toBeTruthy();
-  fireEvent.click(drawer.getByText("技术信息"));
-  expect(drawer.queryByText(/采集编号|HTTP|首次有效|生效版本|执行历史/)).toBeNull();
+  expect(drawer.queryByText(/技术信息|采集编号|HTTP|首次有效|生效版本|执行历史/)).toBeNull();
 });
 
 test("read-only historical tasks stay counted without suggesting a recovery", async () => {
@@ -757,9 +756,8 @@ test("capture source follows the selected capture's attempt even without an HTTP
   fireEvent.click(list().getByRole("button", { name: /P01/ }));
   const drawer = within(screen.getByRole("dialog", { name: "任务详情" }));
   await drawer.findByText("校验通过");
-  expect(drawer.queryByText("C2")).toBeNull();
-  expect(drawer.queryByText(valid.key)).toBeNull();
-  fireEvent.click(drawer.getByText("技术信息"));
+  expect(drawer.getByRole("button", { name: "复制业务键" })).toBeTruthy();
+  expect(drawer.queryByText("技术信息")).toBeNull();
   expect(drawer.getByText(valid.key)).toBeTruthy();
   expect(drawer.getByText("C2")).toBeTruthy();
   await drawer.findByText(/离线补采/);
@@ -962,7 +960,6 @@ test.each([
   fireEvent.click(list().getByRole("button", { name: /P01/ }));
   const drawer = within(screen.getByRole("dialog", { name: "任务详情" }));
   expect(await drawer.findByText(/V2 · Live/)).toBeTruthy();
-  fireEvent.click(drawer.getByText("技术信息"));
   fireEvent.click(drawer.getByText(/执行历史/));
   expect(drawer.getByText("模型 model-a")).toBeTruthy();
   expect(drawer.getByText(`耗时 ${duration}`)).toBeTruthy();
