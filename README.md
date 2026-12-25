@@ -94,10 +94,12 @@
 
 ## AI 工具与人工检查
 
-Codex 辅助拆解需求、编写前后端代码和自动化用例、核对样本及整理文档。人工复核情况待确认。
-
-- **证据与引用** 对照 [Evidence.java](services/business-service/src/main/java/com/japhy/demo/analysis/domain/Evidence.java) 和[样本](docs/source/AI全栈笔试_模拟数据包/seed_all.json)，逐字核对 P007 的证据，检查 B002 的引用是否能追溯到对应采集记录。
-- **恢复与计数** 对照[服务端用例](services/business-service/src/test/java/com/japhy/demo/WorkbenchTest.java)和[浏览器用例](apps/web/e2e/workbench.spec.ts)，检查补采后刷新页面是否保留原失败记录和新尝试，每项任务是否只计一次。
+| 环节 | 我做了什么 | Codex 做了什么 |
+| --- | --- | --- |
+| 产品 | 我审核设计方案，确定工作台以监测总览和任务监测为核心。 | 对照试题探索产品形态和 UI 方向，梳理流程与业务实体，划分[功能模块](docs/product/workbench-features.md)。 |
+| 开发 | 我负责[架构选型](#技术选型与取舍)，逐个模块审查和修改技术方案。 | 按审定方案实现前端页面、后端接口、数据存储和任务调度。 |
+| 测试 | 我按模块整理测试场景和验收标准。 | 用 Playwright 无头浏览器做[端到端测试](apps/web/e2e/workbench.spec.ts)，用 Testcontainers 做[服务端集成测试](services/business-service/src/test/java/com/japhy/demo/WorkbenchTest.java)。 |
+| 验收 | 我判断页面布局、交互和业务流程是否符合产品预期。 | 在测试阶段验证导入、分析、巡检和恢复等基础功能。 |
 
 ## 验证与文档
 
