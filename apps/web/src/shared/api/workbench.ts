@@ -1,6 +1,6 @@
 import "server-only";
 import type { components } from "./generated/schema";
-import { localRequest, matches, validDetail } from "./validation";
+import { localRequest, matches, validDetail, validReport } from "./validation";
 
 const reply = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -39,20 +39,35 @@ export async function workbenchRequest(request: Request) {
   const write = request.method === "POST";
   if (!localRequest(request.headers, write)) return problem(403);
   const query = new URL(request.url).searchParams;
+  const history = query.get("history");
+  if (
+    history !== null &&
+    (write ||
+      query.size !== 1 ||
+      (history && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(history)))
+  )
+    return problem(400);
+  const reports = query.has("reports");
+  if (reports && (query.get("reports") !== "" || query.size !== 1)) return problem(400);
   const detail = query.has("task");
   const operation = query.has("id");
   const upload =
     write && (query.has("preview") ? "preview" : query.has("confirm") ? "confirm" : "");
   if (upload && query.get(upload) !== "") return problem(400);
-  const allowed = write
-    ? upload
-      ? [upload]
-      : []
-    : detail
-      ? ["task"]
-      : operation
-        ? ["id"]
-        : ["asset", "platform", "from", "to", "scanId"];
+  const allowed =
+    history !== null
+      ? ["history"]
+      : reports
+        ? ["reports"]
+        : write
+          ? upload
+            ? [upload]
+            : []
+          : detail
+            ? ["task"]
+            : operation
+              ? ["id"]
+              : ["asset", "platform", "from", "to", "scanId"];
   if (
     [...query.keys()].some(
       (k) =>
@@ -62,6 +77,7 @@ export async function workbenchRequest(request: Request) {
     return problem(400);
   let body: string | undefined;
   let live = false;
+  let report: components["schemas"]["ReportRequest"] | undefined;
   if (write) {
     if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
       return problem(415);
@@ -69,12 +85,23 @@ export async function workbenchRequest(request: Request) {
     const input = await boundedJson(request, limit);
     if (
       !matches(
-        upload === "preview" ? "ImportFile" : upload ? "ImportConfirmation" : "Command",
+        reports
+          ? "ReportRequest"
+          : upload === "preview"
+            ? "ImportFile"
+            : upload
+              ? "ImportConfirmation"
+              : "Command",
         input,
       )
     )
       return problem(400);
-    if (upload) {
+    if (reports) {
+      report = input as components["schemas"]["ReportRequest"];
+      const { action, preview } = report;
+      if (action === "confirm" ? !/^[a-f0-9]{64}$/.test(preview) : preview !== "")
+        return problem(400);
+    } else if (upload) {
       const { file, demo, command } = input as components["schemas"]["ImportConfirmation"];
       if (
         demo !== (file === "") ||
@@ -93,17 +120,22 @@ export async function workbenchRequest(request: Request) {
   const base = process.env.BUSINESS_URL ?? "http://127.0.0.1:8080";
   if (!/^http:\/\/(127\.0\.0\.1|localhost|business):\d{1,5}$/.test(base)) return problem(503);
   const id = crypto.randomUUID();
-  const path = upload
-    ? `/imports/${upload}`
-    : write
-      ? "/commands"
-      : detail
-        ? "/detail"
-        : operation
-          ? "/operations"
-          : "";
+  const path =
+    history !== null
+      ? "/inspections"
+      : reports
+        ? "/reports"
+        : upload
+          ? `/imports/${upload}`
+          : write
+            ? "/commands"
+            : detail
+              ? "/detail"
+              : operation
+                ? "/operations"
+                : "";
   const url = new URL(`/api/v1/workbench${path}`, base);
-  if (!upload) url.search = query.toString();
+  if (!reports && !upload && history !== "") url.search = query.toString();
   try {
     const result = await fetch(url, {
       method: write ? "POST" : "GET",
@@ -123,17 +155,25 @@ export async function workbenchRequest(request: Request) {
       if (!matches("WorkbenchError", json)) return problem(503);
       if (live && result.status === 403 && json.code === "LIVE_NOT_ALLOWED")
         return reply({ code: "LIVE_NOT_ALLOWED" }, 403);
+      if ((operation || reports || history) && result.status === 404)
+        return json.code === "NOT_FOUND" ? reply({ code: "NOT_FOUND" }, 404) : problem(503);
       return problem(result.status);
     }
     if (
       !matches(
-        upload === "preview"
-          ? "ImportPreviewResponse"
-          : write || operation
-            ? "ReceiptResponse"
-            : detail
-              ? "DetailResponse"
-              : "SnapshotResponse",
+        history !== null
+          ? "InspectionsResponse"
+          : reports
+            ? write
+              ? "ReportResponse"
+              : "CorrectedResponse"
+            : upload === "preview"
+              ? "ImportPreviewResponse"
+              : write || operation
+                ? "ReceiptResponse"
+                : detail
+                  ? "DetailResponse"
+                  : "SnapshotResponse",
         json,
       )
     )
@@ -144,6 +184,29 @@ export async function workbenchRequest(request: Request) {
         (json.data as components["schemas"]["Detail"]).row.key !== query.get("task"))
     )
       return problem(503);
+    if (history !== null) {
+      const runs = json.data as components["schemas"]["InspectionRun"][];
+      if (history && (runs.length !== 1 || runs[0].id !== history.toLowerCase()))
+        return problem(503);
+      if (
+        new Set(runs.map((run) => run.id)).size !== runs.length ||
+        runs.some(
+          ({ scan, createdAt, time, total, missing, differenceCount }) =>
+            !Number.isFinite(Date.parse(createdAt)) ||
+            !Number.isFinite(Date.parse(time)) ||
+            missing > total ||
+            (history
+              ? !scan ||
+                scan.time !== time ||
+                scan.total !== total ||
+                scan.missing !== missing ||
+                scan.differences.length !== differenceCount
+              : scan !== null),
+        )
+      )
+        return problem(503);
+    }
+    if (report && !validReport(report, json.data)) return problem(503);
     return reply(json.data);
   } catch {
     return problem(503);

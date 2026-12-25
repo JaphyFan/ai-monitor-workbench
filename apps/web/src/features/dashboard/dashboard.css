@@ -1,5 +1,4 @@
-.rate,
-.guide {
+.rate {
   display: flex;
   align-items: center;
 }
@@ -43,25 +42,6 @@
 }
 .track {
   flex: 1;
-  position: relative;
-}
-.track s,
-.guide i {
-  border-left: 1px dashed var(--ink);
-  height: 18px;
-}
-.track s {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.guide {
-  justify-content: flex-end;
-  margin-top: 10px;
-  gap: 6px;
-}
-.guide i {
-  height: 12px;
 }
 .rateValue,
 .recScore {
@@ -370,9 +350,6 @@
   min-height: 174px;
   text-align: center;
 }
-.comparison .guide {
-  margin-top: 8px;
-}
 .home .barList button:hover:enabled :is(.platform, b) {
   color: var(--primary);
   text-decoration: underline;
@@ -385,7 +362,7 @@
 }
 .comparisonRow {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(84px, 0.8fr) repeat(6, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.2fr) minmax(84px, 0.8fr) 0.7fr 0.8fr 1.25fr repeat(3, 1.08fr);
   align-items: center;
   text-align: right;
   min-height: 62px;
@@ -463,15 +440,6 @@ button.questionRow:hover {
   padding: 12px 46px 12px var(--panel-pad);
   font-size: 13px;
   color: var(--muted);
-}
-.questionMetricKey {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 6px var(--panel-pad);
-  background: var(--subtle);
-  color: var(--muted);
-  font-size: 12px;
 }
 .questionDetailMetric {
   display: inline-block;
@@ -556,7 +524,7 @@ button.questionRow:hover {
 .domainLine {
   display: grid;
   align-items: center;
-  grid-template-columns: 148px 1fr 72px 50px;
+  grid-template-columns: 148px 1fr 82px 50px;
   gap: 10px;
   min-height: 38px;
   text-align: right;
@@ -620,7 +588,7 @@ button.questionRow:hover {
     margin-block: 10px var(--space-4);
   }
   .questionTable:not(.compact) .questionRow {
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 58px 52px 72px 16px;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 58px 52px 96px 16px;
     gap: 10px;
     padding-inline: 14px;
   }
@@ -631,11 +599,10 @@ button.questionRow:hover {
   }
   .home .comparison .barRow {
     min-width: 0;
-    grid-template-columns: minmax(89px, 1fr) 67px 64px 64px;
+    grid-template-columns: minmax(89px, 1fr) 67px 64px 68px;
     gap: 4px;
   }
   .home .comparison .track,
-  .home .comparison .guide i,
   .home .compareTable .colhead {
     display: none;
   }
@@ -698,11 +665,13 @@ button.questionRow:hover {
   }
   .scoreBand {
     padding-block: 14px;
+    grid-auto-rows: minmax(22px, auto) minmax(28px, auto) auto;
     gap: 12px 4px;
   }
   .score {
     min-height: 86px;
-    grid-template-rows: minmax(22px, auto) minmax(28px, auto) auto;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
     overflow-wrap: anywhere;
   }
   .score strong {
@@ -711,6 +680,7 @@ button.questionRow:hover {
   .score > span {
     gap: 1px;
     font-size: 13px;
+    text-wrap: balance;
   }
   .score small {
     text-wrap: balance;
@@ -786,7 +756,7 @@ button.questionRow:hover {
     color: var(--muted);
   }
   .home .comparison .barRow {
-    grid-template-columns: minmax(0, 1fr) 60px 60px;
+    grid-template-columns: minmax(0, 1fr) 60px 68px;
     padding-block: 6px;
   }
   .home .comparison .barRow > :nth-child(n + 3) {

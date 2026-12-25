@@ -2,12 +2,10 @@ package com.japhy.demo.monitoring.infrastructure;
 
 import static com.japhy.demo.monitoring.Catalog.*;
 
-import com.japhy.demo.monitoring.Catalog;
 import com.japhy.demo.monitoring.Imports;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.SimplePropertyRowMapper;
 import java.sql.ResultSet;
@@ -33,7 +31,7 @@ final class OfflineQueries {
             select id as intent_id,asset_id,question,intent_type,scenario%s from intent order by id
             """;
 
-    Settings settings(Catalog.Package demo) {
+    Settings settings() {
         var dates = db.sql("""
                 select business_date from expected_task
                 union select business_date from metric_snapshot
@@ -42,14 +40,6 @@ final class OfflineQueries {
         var sources = db.sql(SOURCES.formatted("")).query(Source.class).list();
         var assets = db.sql(ASSETS.formatted("")).query(Asset.class).list();
         var intents = db.sql(INTENTS.formatted("")).query(Intent.class).list();
-        if (dates.isEmpty() && sources.isEmpty() && assets.isEmpty()) {
-            // Only a completely empty workspace previews the bundled configuration.
-            var d = demo.input();
-            return new Settings(demo.dates(), demo.moments(), d.connectors(), d.assets(), d.intents(),
-                    d.expected_tasks().size(), d.task_attempts().size(), d.collection_records().size(),
-                    d.analysis_results().size(), d.metric_snapshots().size(), d.recovery_fixtures().size());
-        }
-        var days = dates.isEmpty() ? demo.dates() : dates;
         var times = db.sql("select distinct generated_at from metric_snapshot")
                 .query(LocalDateTime.class).list();
         return db.sql("""
@@ -61,10 +51,8 @@ final class OfflineQueries {
                        (select count(*) from recovery_fixture)
                 """).query((rs, n) -> {
                     int planned = rs.getInt(1);
-                    // Independent snapshots do not move the initial workspace clock.
-                    var clocks = planned == 0 ? Stream.concat(demo.moments().stream(), times.stream()) : times.stream();
-                    var moments = Imports.moments(days, clocks);
-                    return new Settings(days, moments, sources, assets, intents, planned, rs.getInt(2),
+                    var moments = Imports.moments(dates, times.stream());
+                    return new Settings(dates, moments, sources, assets, intents, planned, rs.getInt(2),
                             rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getInt(6));
                 }).single();
     }
@@ -76,7 +64,7 @@ final class OfflineQueries {
             """;
     private static final String TASKS = TASK_COLUMNS.formatted("");
     private static final String ATTEMPTS = """
-            select a.id as attempt_id,a.task_key,a.attempt_no,a.state,a.queued_at,a.finished_at,a.error_code,
+            select a.id as attempt_id,a.attempt_code,a.task_key,a.attempt_no,a.state,a.queued_at,a.finished_at,a.error_code,
                    a.action,a.before_state,a.after_state,coalesce(a.capture_id,'') as capture_id,a.result_version
             from task_attempt a
             """;
@@ -96,7 +84,7 @@ final class OfflineQueries {
         var tasks = seed.rows("expected_tasks", Task.class, TASK_COLUMNS + " order by t.task_key");
         // Never compare server-generated state ('seed', empty strings) with nullable import fields.
         var attempts = seed.rows("task_attempts", Attempt.class, """
-                select id as attempt_id,task_key,attempt_no,state,queued_at,finished_at,error_code,
+                select id as attempt_id,null::text as attempt_code,task_key,attempt_no,state,queued_at,finished_at,error_code,
                        null::text as action,null::text as before_state,null::text as after_state,
                        null::text as capture_id,null::bigint as result_version%s
                 from task_attempt where generation=0 order by task_key,attempt_no

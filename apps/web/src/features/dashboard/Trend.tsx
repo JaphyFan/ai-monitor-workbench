@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { pct, type Row, tasks } from "@/features/workbench/model";
+import { answerGroups, answerMetrics, pct, type Row, tasks } from "@/features/workbench/model";
 import { useWorkbench } from "@/features/workbench/WorkbenchProvider";
 import { Button } from "@/shared/ui/Controls";
 import { DataPlaceholder } from "@/shared/ui/Feedback";
@@ -8,29 +8,23 @@ import { ReadPlaceholder } from "@/shared/ui/skeleton";
 import type { Drill } from "./MetricDrawer";
 
 const series = [
-  { name: "提及率", color: "var(--primary)" },
-  { name: "推荐率", color: "var(--plot-secondary)" },
+  { name: answerMetrics.mentions.name, color: "var(--primary)" },
+  { name: answerMetrics.recommendations.name, color: "var(--plot-secondary)" },
 ];
 const height = 224;
 const y = (rate: number) => 166 - rate * 1.44;
 
 export function trendPoints(rows: Row[], width = 720, axisDays: string[] = []) {
-  const dates = new Map<string, { total: number; counts: number[] }>();
-  for (const day of axisDays) dates.set(day, { total: 0, counts: [0, 0] });
-  for (const row of rows) {
-    const day = dates.get(row.day) ?? { total: 0, counts: [0, 0] };
-    if (row.effective) {
-      day.total++;
-      if (row.mentioned) day.counts[0]++;
-      if (row.recommended) day.counts[1]++;
-    }
-    dates.set(row.day, day);
-  }
+  const dates = Map.groupBy(rows, (row) => row.day);
+  for (const day of axisDays) if (!dates.has(day)) dates.set(day, []);
   const days = [...dates].sort(([a], [b]) => a.localeCompare(b));
   if (!days.length) return [];
   const start = Date.parse(days[0][0]);
   const span = Date.parse(days[days.length - 1][0]) - start;
-  return days.map(([day, { total, counts }], i) => {
+  return days.map(([day, dayRows], i) => {
+    const { valid, mentions, recommendations } = answerGroups(dayRows);
+    const total = valid.length;
+    const counts = [mentions.length, recommendations.length];
     const x = 68 + (width - 104) * (span ? (Date.parse(day) - start) / span : 0.5);
     return {
       day,
@@ -56,7 +50,7 @@ export function Trend({ rows, drill }: { rows: Row[]; drill: Drill }) {
     observer.observe(canvas.current);
     return () => observer.disconnect();
   }, []);
-  const axisDays = snapshot.dates.filter(
+  const axisDays = (rows.length ? snapshot.dates : []).filter(
     (day) =>
       day <= snapshot.at.slice(0, 10) &&
       (!scope.from || day >= scope.from) &&
@@ -67,7 +61,7 @@ export function Trend({ rows, drill }: { rows: Row[]; drill: Drill }) {
   return (
     <section className="homeTrend">
       <div className="panelHead">
-        <h2>提及与推荐趋势</h2>
+        <h2>提及与推荐标记趋势</h2>
         <div className="plotKey">
           {series.map(({ name }) => (
             <span className="plotKeyItem" key={name}>
@@ -81,7 +75,7 @@ export function Trend({ rows, drill }: { rows: Row[]; drill: Drill }) {
           className="trend"
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label="业务日提及率和推荐率"
+          aria-label={`业务日${series[0].name}和${series[1].name}`}
         >
           <defs>
             {series.map(({ name, color }, k) => (
@@ -230,8 +224,9 @@ export function Trend({ rows, drill }: { rows: Row[]; drill: Drill }) {
             <tr>
               <th>业务日</th>
               <th>有效回答</th>
-              <th>提及率</th>
-              <th>推荐率</th>
+              {series.map(({ name }) => (
+                <th key={name}>{name}</th>
+              ))}
             </tr>
           </thead>
           <tbody>

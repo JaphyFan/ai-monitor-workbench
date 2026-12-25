@@ -6,9 +6,9 @@ export function Range({
   apply,
   ...props
 }: {
-  disabled?: boolean;
   scope: Scope;
   dates: string[];
+  at?: string;
   apply: (scope: Scope) => void;
 }) {
   return (

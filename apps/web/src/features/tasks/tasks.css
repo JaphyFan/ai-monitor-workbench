@@ -1,4 +1,3 @@
-.answerFlags,
 .versions,
 .traceMeta {
   display: flex;
@@ -23,8 +22,9 @@
   font-size: 20px;
   line-height: 30px;
 }
-.identity .line code {
-  color: var(--muted);
+.taskTrace {
+  margin-top: var(--space-4);
+  overflow-wrap: anywhere;
 }
 .identity > .line > .tag {
   margin-left: auto;
@@ -32,7 +32,7 @@
 .identity .pairs {
   margin: 18px 0 10px;
 }
-:where(.identity, .noCapture) .pairs > div {
+.identity .pairs > div {
   flex: 1;
 }
 .versions {
@@ -78,10 +78,12 @@
   margin-top: 6px;
   color: var(--muted);
 }
+.taskTrace .traceMeta:first-child {
+  justify-content: flex-start;
+}
 .traceBody p {
   line-height: 1.7;
   margin: var(--space-1) 0 var(--space-3);
-  text-wrap: balance;
 }
 .traceBody .raw {
   white-space: pre-wrap;
@@ -98,14 +100,56 @@
   margin-top: 3px;
   overflow-wrap: anywhere;
 }
-.evidenceLink {
-  color: var(--hover);
+.traceBody > small {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
 }
 .answerFlags {
   margin: var(--space-3) 0;
+  padding: var(--space-2) 0;
+  border-block: 1px solid var(--rule);
 }
 .answerFlags .pairs {
-  gap: var(--space-3) 25px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr;
+  gap: var(--space-2);
+}
+.answerFlags .pairs > div {
+  flex-direction: row;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.answerFlags small {
+  flex: none;
+}
+.answerFlags span {
+  color: var(--ink);
+  font-weight: 600;
+}
+.taskDetail .traceBody button.link {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-2) var(--space-3);
+  background: var(--subtle);
+  text-align: left;
+  line-height: 1.7;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.taskDetail .traceBody .evidenceLink {
+  color: var(--text);
+}
+.evidenceLink .semi-icon,
+.taskDetail .traceBody .evidenceLink:hover {
+  color: var(--primary);
+}
+.taskDetail .traceBody .semi-button-content {
+  align-items: flex-start;
+}
+.traceBody .semi-icon {
+  flex: none;
+  margin-top: 0.3em;
 }
 .attempt {
   display: grid;
@@ -122,15 +166,26 @@
   padding: 18px;
   background: var(--subtle);
   border-radius: var(--radius-sm);
-}
-.noCapture p {
-  margin-top: 10px;
+  margin-top: var(--space-4);
 }
 
+.taskDetail .semi-modal-body {
+  position: relative;
+}
+.taskDetail .notice[data-tone="success"] {
+  position: absolute;
+  top: var(--space-3);
+  max-width: calc(100% - 32px);
+  background: var(--ok-bg);
+}
+.taskDetail .notice[data-tone="success"] :is(.semi-typography, .semi-icon) {
+  color: var(--ok);
+}
 .taskProgress {
   display: flex;
+  flex-basis: 100%;
   gap: var(--space-3);
-  margin-top: var(--space-3);
+  margin: 0;
 }
 .taskProgress li {
   padding-top: var(--space-2);
@@ -143,9 +198,6 @@
   border-color: var(--primary);
   color: var(--primary);
   font-weight: 600;
-}
-.taskDetail .traceBody :is(.evidenceLink, .invalidText) {
-  text-align: left;
 }
 .taskDetail .foot,
 .taskDetail .actions {
@@ -160,7 +212,7 @@
 }
 .inspectLine {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) repeat(4, minmax(0, 1fr)) minmax(126px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--panel-pad);
@@ -185,20 +237,48 @@
 .inspectLine small {
   color: var(--muted);
 }
-.inspectLine .reportDifference {
-  justify-self: end;
+.executionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-bottom: 1px solid var(--rule);
 }
-.scanHistoryNote,
-.scanHistory {
-  margin: 0 var(--panel-pad) var(--space-3);
+.executionRow p {
+  margin-block: var(--space-1);
 }
-.scanHistoryNote {
-  font-size: 13px;
+.scanHistory h3 {
+  margin-block: var(--space-4) var(--space-2);
+}
+.scanHistory p {
   color: var(--muted);
+}
+.scanProgress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.scanCauses {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+.scanHistory td .link,
+.scanHistory .link .semi-button-content {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .scanHistory .semi-table-wrapper {
   overflow: auto;
-  max-height: 40vh;
 }
 .scanHistory .semi-table {
   table-layout: fixed;
@@ -224,12 +304,68 @@
 }
 .diffRow {
   display: grid;
-  min-width: 760px;
+  min-width: 935px;
   border-top: 1px solid var(--rule);
   padding: var(--space-3) 0;
   align-items: center;
   gap: 14px;
-  grid-template-columns: 1.45fr 0.7fr 1fr 0.6fr 0.75fr 1fr;
+  grid-template-columns: 1.35fr 92px 128px 60px 70px 128px 135px;
+  overflow-wrap: anywhere;
+}
+.reportActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.reportActions span,
+.reportDrawer :is(p, small) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.reportDrawer section {
+  margin-bottom: var(--space-5);
+  overflow-wrap: anywhere;
+}
+.reportDrawer h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+.reportDrawer section > :is(p),
+.reportDrawer .callout {
+  margin-bottom: var(--space-3);
+}
+.reportDrawer small {
+  display: block;
+  margin-block: var(--space-1);
+}
+.reportDrawer :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reportDrawer table {
+  table-layout: fixed;
+}
+.reportDrawer strong {
+  color: var(--semi-color-primary);
+}
+.reportDrawer .reportEdition {
+  padding: var(--space-3);
+  background: var(--semi-color-fill-0);
+  border-radius: var(--semi-border-radius-medium);
+}
+@media (max-width: 760px) {
+  .reportDrawer .drawerScroll {
+    padding: var(--space-3);
+  }
+  .reportDrawer :is(th, td) {
+    padding-inline: var(--space-1);
+  }
+  .diffRow > :last-child {
+    position: sticky;
+    right: 0;
+    background: var(--semi-color-bg-0);
+    padding-left: var(--space-2);
+  }
 }
 .diffRow :where(span) b {
   color: var(--warning);
@@ -454,12 +590,6 @@
   }
 }
 @container (max-width: 990px) {
-  .inspectLine {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(126px, 1fr);
-  }
-  .inspectionStatus {
-    grid-column: 1 / -1;
-  }
   .metrics.taskSummary {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
@@ -526,9 +656,14 @@
     gap: var(--space-1) var(--space-3);
     padding-inline: var(--space-4);
   }
-  .inspectLine .reportDifference {
+  .inspectionStatus {
     grid-column: 1 / -1;
-    justify-self: start;
+  }
+  .inspectLine .link:last-child {
+    justify-self: end;
+  }
+  .scanHistory .drawerScroll {
+    padding-inline: var(--space-4);
   }
   .ledger .listHead {
     padding-inline: var(--space-4);

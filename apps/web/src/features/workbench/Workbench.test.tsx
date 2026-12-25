@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { TaskMonitorPage } from "@/features/tasks/TaskMonitorPage";
 import { Workbench } from "./Workbench";
@@ -15,6 +15,7 @@ vi.mock("@/features/status/queryStatus", () => ({
     pending: 0,
     liveState: "disabled",
     liveModel: null,
+    liveIssue: null,
   })),
 }));
 vi.mock("next/navigation", () => ({
@@ -32,7 +33,7 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
-function stubResizeObserver() {
+beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -40,7 +41,7 @@ function stubResizeObserver() {
       disconnect() {}
     },
   );
-}
+});
 
 function renderWorkbench() {
   const data = {
@@ -154,7 +155,7 @@ test("brands stay in the object picker and the sidebar preserves the chosen scop
   expect(nav.getByRole("menuitem", { name: "任务监测" }).getAttribute("aria-current")).toBe("page");
   const picker = await screen.findByRole("button", { name: "选择监测对象，全部监测对象" });
   fireEvent.click(screen.getByRole("button", { name: "收起侧边栏" }));
-  for (const name of ["监测配置", "演示设置"]) {
+  for (const name of ["监测配置", "工作台设置"]) {
     expect(nav.getByRole("button", { name }).getAttribute("aria-haspopup")).toBe("dialog");
   }
   expect(nav.queryByText(/示例品牌|示例产品/)).toBeNull();
@@ -177,7 +178,7 @@ test("unavailable configuration keeps the toolbar without treating failure as an
   render(<Workbench>{null}</Workbench>);
   expect((await screen.findByRole("alert")).textContent).toContain("无法读取工作台");
   expect(screen.getByRole("button", { name: "刷新状态" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "演示设置" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "工作台设置" })).toBeDefined();
   const entry = screen.getByRole<HTMLButtonElement>("button", { name: "监测配置" });
   expect(entry.disabled).toBe(false);
   fireEvent.click(entry);
@@ -188,7 +189,7 @@ test("unavailable configuration keeps the toolbar without treating failure as an
   expect(await modal.findByText("只读")).toBeTruthy();
   fireEvent.click(modal.getAllByRole("button", { name: "关闭" })[0]);
   expect(screen.queryByRole("button", { name: "预览演示数据" })).toBeNull();
-  expect(screen.getByRole("button", { name: "数据导入" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "数据导入" })).toBeNull();
 });
 
 test("configuration loads only on open, independently of the pending page, and cancels on close", () => {
@@ -210,8 +211,7 @@ test("configuration loads only on open, independently of the pending page, and c
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
-test("configuration tabs stay read-only and settings keep independent simulation switches", async () => {
-  stubResizeObserver();
+test("configuration tabs stay read-only and settings show the clock, import and status", async () => {
   renderWorkbench();
   const entry = screen.getByRole<HTMLButtonElement>("button", { name: "监测配置" });
   expect(entry.disabled).toBe(false);
@@ -235,17 +235,16 @@ test("configuration tabs stay read-only and settings keep independent simulation
   fireEvent.click(config.getByRole("radio", { name: /采集数据源/ }));
   expect(config.getByText("只读")).toBeTruthy();
   fireEvent.click(config.getAllByRole("button", { name: "关闭" })[0]);
-  fireEvent.click(screen.getByRole("button", { name: "演示设置" }));
-  const modal = within(screen.getByRole("dialog", { name: "演示设置" }));
-  expect(modal.getByRole("combobox", { name: "模拟业务时点" }).textContent).toBe(
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  const modal = within(screen.getByRole("dialog", { name: "工作台设置" }));
+  expect(modal.queryByRole("combobox", { name: "业务观察时点" })).toBeNull();
+  fireEvent.click(modal.getByText("演示工具"));
+  expect(modal.getByRole("combobox", { name: "业务观察时点" }).textContent).toBe(
     "2026-10-11 09:00",
   );
   expect(await modal.findByText("0 项")).toBeTruthy();
   expect(modal.getByRole<HTMLButtonElement>("button", { name: "数据导入" }).disabled).toBe(false);
-  fireEvent.click(modal.getByRole("switch", { name: "下次操作模拟失败" }));
-  fireEvent.click(modal.getByRole("switch", { name: "模拟断开连接" }));
-  expect(modal.getByText(/已模拟断开连接/)).toBeTruthy();
-  expect(modal.getByRole("switch", { name: "下次操作模拟失败", checked: true })).toBeTruthy();
+  expect(modal.queryByRole("switch")).toBeNull();
   expect(location.search).toBe("");
 });
 
@@ -268,12 +267,9 @@ test.each(["/", "/tasks"])("empty state on %s retains the page and import entry"
     </Workbench>,
   );
   expect(await screen.findByText("页面内容")).toBeTruthy();
-  const headerUpload = screen.queryByRole("button", { name: "数据导入" });
+  expect(screen.queryByRole("button", { name: "数据导入" })).toBeNull();
   if (path === "/tasks") {
-    expect(headerUpload).toBeNull();
     expect(screen.getByRole("button", { name: "运行巡检" })).toBeTruthy();
-  } else {
-    expect(headerUpload).toBeTruthy();
   }
   const filters = within(screen.getByRole("group", { name: "筛选范围" }));
   expect(filters.getByRole("combobox", { name: "选择平台" })).toBeTruthy();
@@ -281,11 +277,11 @@ test.each(["/", "/tasks"])("empty state on %s retains the page and import entry"
   expect(screen.getByRole("searchbox")).toBeTruthy();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByText("暂无监测数据")).toBeNull();
-  expect(screen.queryByText("请在演示设置中导入数据或加载演示数据。")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "演示设置" }));
-  const settings = within(screen.getByRole("dialog", { name: "演示设置" }));
+  expect(screen.queryByText("请在工作台设置中导入数据或加载测试数据。")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  const settings = within(screen.getByRole("dialog", { name: "工作台设置" }));
   expect(settings.queryByRole("button", { name: "重置演示" })).toBeNull();
-  expect(settings.queryByRole("combobox", { name: "模拟业务时点" })).toBeNull();
+  expect(settings.queryByRole("combobox", { name: "业务观察时点" })).toBeNull();
   fireEvent.click(settings.getByRole("button", { name: "数据导入" }));
   const upload = within(screen.getByRole("dialog", { name: "数据导入" }));
   expect(upload.getByRole("button", { name: "查看当前配置" })).toBeTruthy();
@@ -307,7 +303,7 @@ test.each([
   render(<Workbench>{path === "/" ? <DashboardPage /> : <TaskMonitorPage />}</Workbench>);
   const heading = screen.getByRole("heading", { name: section });
   expect(screen.getByText("正在读取工作台数据…")).toBeTruthy();
-  expect(screen.getByText("模拟时点 —")).toBeTruthy();
+  expect(screen.getByText("数据截至 —")).toBeTruthy();
   const refresh = screen.getByRole("button", { name: "刷新工作台" });
   expect(refresh.getAttribute("aria-busy")).toBe("true");
   expect(screen.getByRole("group", { name: "筛选范围" })).toBeTruthy();
@@ -340,7 +336,6 @@ test.each([
 });
 
 test("demo preview shows totals and skipped identifiers without confirming the import", async () => {
-  stubResizeObserver();
   const fetch = vi.fn(async (url: string) =>
     Response.json(
       url.endsWith("?preview")
@@ -372,9 +367,9 @@ test("demo preview shows totals and skipped identifiers without confirming the i
     </Workbench>,
   );
   expect(await screen.findByText("页面内容")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "演示设置" }));
-  fireEvent.click(screen.getByRole("button", { name: "加载演示数据" }));
-  const modal = within(screen.getByRole("dialog", { name: "加载演示数据" }));
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  fireEvent.click(screen.getByRole("button", { name: "加载测试数据" }));
+  const modal = within(screen.getByRole("dialog", { name: "加载测试数据" }));
   expect(await modal.findByRole("row", { name: /监测对象 2 1 1/ })).toBeTruthy();
   fireEvent.click(modal.getByText(/查看跳过明细/));
   expect(modal.getByRole("row", { name: /监测对象 B001 重复记录/ })).toBeTruthy();
@@ -395,6 +390,46 @@ const empty = {
   rows: [],
 };
 
+test.each(["全局", "工作台设置"])(
+  "a missing receipt can be released from %s with a fresh read and no replay",
+  async (panel) => {
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(
+      "workbench.pending",
+      JSON.stringify({ id, action: "import", origin: "/", at: empty.at }),
+    );
+    const fetch = vi.fn(async (url: string, options: RequestInit) => {
+      expect(options.method ?? "GET").toBe("GET");
+      return url === `/api/workbench?id=${id}`
+        ? Response.json({ code: "NOT_FOUND" }, { status: 404 })
+        : Response.json(empty);
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <Workbench>
+        <LoadedContent>页面内容</LoadedContent>
+      </Workbench>,
+    );
+    const stop = { name: "结束跟踪并刷新" };
+    await screen.findByRole("button", stop);
+    if (panel === "工作台设置") {
+      fireEvent.click(screen.getByRole("button", { name: panel }));
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "数据导入" }).disabled).toBe(
+        true,
+      );
+    }
+    const scope = panel === "全局" ? screen : within(screen.getByRole("dialog", { name: panel }));
+    expect(scope.getByText(/不会取消操作.*避免重复提交/)).toBeTruthy();
+    expect(sessionStorage.getItem("workbench.pending")).toContain(id);
+    fireEvent.click(scope.getByRole("button", stop));
+    expect(await screen.findByText(/已结束跟踪，原操作未取消/)).toBeTruthy();
+    expect(screen.queryByRole("button", stop)).toBeNull();
+    expect(sessionStorage.getItem("workbench.pending")).toBeNull();
+    expect(fetch.mock.calls.filter(([url]) => url.includes("?asset="))).toHaveLength(2);
+    expect(fetch.mock.calls.filter(([url]) => url.includes("?id="))).toHaveLength(1);
+  },
+);
+
 test("settings use available times even without tasks", async () => {
   vi.stubGlobal("fetch", async () => Response.json(empty));
   render(
@@ -403,12 +438,36 @@ test("settings use available times even without tasks", async () => {
     </Workbench>,
   );
   await screen.findByText("页面内容");
-  fireEvent.click(screen.getByRole("button", { name: "演示设置" }));
-  const settings = within(screen.getByRole("dialog", { name: "演示设置" }));
-  expect(settings.getByRole("combobox", { name: "模拟业务时点" }).textContent).toBe(
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  const settings = within(screen.getByRole("dialog", { name: "工作台设置" }));
+  fireEvent.click(settings.getByText("演示工具"));
+  expect(settings.getByRole("combobox", { name: "业务观察时点" }).textContent).toBe(
     "2026-10-11 09:00",
   );
   expect(settings.queryByRole("button", { name: "重置演示" })).toBeNull();
+});
+
+test("closing settings discards an uncommitted historical selection", async () => {
+  const commands: unknown[] = [];
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    if (options.method === "POST") commands.push(options.body);
+    return Response.json({ ...empty, moments: ["2026-10-10T12:00", empty.at] });
+  });
+  render(
+    <Workbench>
+      <LoadedContent>页面内容</LoadedContent>
+    </Workbench>,
+  );
+  await screen.findByText("页面内容");
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  fireEvent.click(screen.getByText("演示工具"));
+  fireEvent.click(screen.getByRole("combobox", { name: "业务观察时点" }));
+  fireEvent.click((await screen.findAllByRole("option"))[0]);
+  expect(screen.getByRole("button", { name: "回看此时点" })).toBeTruthy();
+  fireEvent.click(screen.getByText("演示工具"));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(commands).toEqual([]);
 });
 
 test("settings distinguish inspections in the same minute and submit the full timestamp", async () => {
@@ -428,8 +487,11 @@ test("settings distinguish inspections in the same minute and submit the full ti
     </Workbench>,
   );
   await screen.findByText("页面内容");
-  fireEvent.click(screen.getByRole("button", { name: "演示设置" }));
-  const picker = screen.getByRole("combobox", { name: "模拟业务时点" });
+  fireEvent.click(screen.getByRole("button", { name: "工作台设置" }));
+  fireEvent.click(screen.getByText("演示工具"));
+  const picker = screen.getByRole("combobox", { name: "业务观察时点" });
+  expect(screen.getByText(/T\+1 04:00 开始排队（Mock），12:00 首次巡检/)).toBeTruthy();
+  expect(screen.getByText("T+2 09:00 交付前巡检")).toBeTruthy();
   expect(picker.textContent).toBe("2026-10-11 09:00");
   fireEvent.click(picker);
   const options = await screen.findAllByRole("option");
@@ -440,18 +502,19 @@ test("settings distinguish inspections in the same minute and submit the full ti
   ]);
   fireEvent.click(options[2]);
   expect(picker.textContent).toBe("2026-10-11 09:00:28.1234");
-  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  expect(commands).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "推进演示" }));
   await screen.findByText("时点已切换");
   expect(commands).toEqual([expect.objectContaining({ action: "time", at: selected })]);
 });
 
 test.each([false, true])(
-  "inspection submits the scope even without task rows (hasData=%s)",
+  "inspection submits the full scope even without task rows (hasData=%s)",
   async (hasData) => {
     history.replaceState(null, "", "/tasks?platform=Gemini&scanId=old&panel=diff");
     const receipt = hasData
       ? { success: true, message: "巡检完成", scanId: "new" }
-      : { success: true, message: "当前范围暂无可巡检数据", scanId: "" };
+      : { success: true, message: "当前时点暂无可巡检数据", scanId: "" };
     const commands: unknown[] = [];
     vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
       if (options.method === "POST") {
@@ -469,7 +532,7 @@ test.each([false, true])(
     fireEvent.click(screen.getByRole("button", { name: "运行巡检" }));
     expect(await screen.findByText(receipt.message)).toBeTruthy();
     expect(commands).toEqual([
-      expect.objectContaining({ action: "inspect", platform: "Gemini", revision: 2 }),
+      expect.objectContaining({ action: "inspect", platform: "", revision: 2 }),
     ]);
     expect(location.pathname + location.search).toBe(
       hasData ? "/tasks?platform=Gemini&scanId=new" : "/tasks?platform=Gemini",
@@ -497,11 +560,12 @@ test.each(["same tab", "another tab"])(
   async (origin) => {
     history.replaceState(null, "", "/tasks?platform=Gemini&scanId=old&tab=recovery");
     vi.stubGlobal("BroadcastChannel", Channel);
+    const id = crypto.randomUUID();
     if (origin === "same tab") {
       sessionStorage.setItem(
         "workbench.pending",
         JSON.stringify({
-          id: "pending",
+          id,
           action: "import",
           origin: location.pathname + location.search,
           at: empty.at,
@@ -510,7 +574,7 @@ test.each(["same tab", "another tab"])(
     }
     vi.stubGlobal("fetch", async (url: string) =>
       Response.json(
-        url.endsWith("?id=pending") ? { success: true, message: "导入完成", scanId: "" } : empty,
+        url.endsWith(`?id=${id}`) ? { success: true, message: "导入完成", scanId: "" } : empty,
       ),
     );
     render(

@@ -3,20 +3,19 @@ import Collapse from "@douyinfe/semi-ui/lib/es/collapse";
 import Popover from "@douyinfe/semi-ui/lib/es/popover";
 import RadioGroup from "@douyinfe/semi-ui/lib/es/radio/radioGroup";
 import Spin from "@douyinfe/semi-ui/lib/es/spin";
-import Switch from "@douyinfe/semi-ui/lib/es/switch";
 import Table from "@douyinfe/semi-ui/lib/es/table";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { StatusPanel } from "@/features/status/StatusPanel";
 import { Badge, Button, SearchInput, Select } from "@/shared/ui/Controls";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Callout, EmptyState } from "@/shared/ui/Feedback";
-import { Platform } from "./Common";
+import { MissingReceipt, Platform } from "./Common";
 import { assetName, getData, type Snapshot, type Submit } from "./model";
 
 type ConfigData = Pick<Snapshot, "assets" | "sources">;
 type PickerProps = { s: Snapshot; selected: string; choose: (asset: string) => void };
 
-export function Picker({ s, selected, choose, disabled }: PickerProps & { disabled: boolean }) {
+export function Picker({ s, selected, choose }: PickerProps) {
   const [expanded, setExpanded] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -81,7 +80,6 @@ export function Picker({ s, selected, choose, disabled }: PickerProps & { disabl
           className="select scopeControl"
           aria-expanded={expanded}
           aria-controls={expanded ? id : undefined}
-          disabled={disabled}
           aria-label={`选择监测对象，${name}`}
           title={selected ? `${name} · ${selected}` : name}
           onClick={() => setExpanded(!expanded)}
@@ -246,10 +244,10 @@ function PickerOptions({ s, selected, choose }: PickerProps) {
     </>
   );
 }
-export function Config({ close, offline = false }: { close: () => void; offline?: boolean }) {
+export function Config({ close }: { close: () => void }) {
   const [data, setData] = useState<ConfigData | "loading" | "failed">("loading");
   useEffect(() => {
-    if (offline || data !== "loading") return;
+    if (data !== "loading") return;
     const controller = new AbortController();
     const { signal } = controller;
     // The configuration covers every source and asset, independent of page filters.
@@ -261,18 +259,14 @@ export function Config({ close, offline = false }: { close: () => void; offline?
         if (!signal.aborted) setData("failed");
       });
     return () => controller.abort();
-  }, [offline, data]);
+  }, [data]);
 
   const [objects, show] = useState(false);
   return (
     <Dialog title="监测配置" kind="modal config" close={close}>
-      {offline || typeof data === "string" ? (
+      {typeof data === "string" ? (
         <div className="drawerScroll">
-          {offline ? (
-            <Callout role="alert" tone="warning">
-              已模拟断开连接，请在演示设置中恢复连接。
-            </Callout>
-          ) : data === "failed" ? (
+          {data === "failed" ? (
             <Callout role="alert" tone="error">
               无法读取监测配置，请检查本地业务服务。
               <Button variant="link" onClick={() => setData("loading")}>
@@ -450,15 +444,13 @@ function ConfigTable({
     </>
   );
 }
-type Switches = {
+type SettingsProps = {
+  lookup?: () => void;
+  stopTracking?: () => void;
   loadDemo: () => void;
   loadFile: () => void;
   importing: boolean;
   blocked: boolean;
-  offline: boolean;
-  fail: boolean;
-  disconnect: (v: boolean) => void;
-  simulate: (v: boolean) => void;
 };
 
 // LocalDateTime.toString() and JSON can omit different trailing zeros for the same instant.
@@ -469,20 +461,16 @@ function momentLabel(value: string) {
 }
 
 export function Settings({
+  lookup,
+  stopTracking,
   s,
   close,
   submit,
-  offline,
   blocked,
-  fail,
-  disconnect,
-  simulate,
   loadDemo,
   loadFile,
   importing,
-}: Switches & { s?: Snapshot; close: () => void; submit: Submit }) {
-  const offlineId = useId();
-  const failureId = useId();
+}: SettingsProps & { s?: Snapshot; close: () => void; submit: Submit }) {
   const current = s?.moments.find((t) => momentLabel(t) === momentLabel(s.at)) ?? s?.at ?? "";
   const [time, select] = useState(current);
   const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
@@ -493,18 +481,25 @@ export function Settings({
     else setStatus("failed");
   }
   return (
-    <Dialog title="演示设置" kind="modal settings" close={close}>
-      {status === "failed" && (
-        <Callout role="alert" tone="error">
-          未能完成操作，请刷新并核对任务状态。
-        </Callout>
+    <Dialog title="工作台设置" kind="modal settings" close={close}>
+      {stopTracking && <MissingReceipt stopTracking={stopTracking} />}
+      {lookup ? (
+        <Button variant="link" onClick={lookup}>
+          查询操作状态
+        </Button>
+      ) : (
+        status === "failed" && (
+          <Callout role="alert" tone="error">
+            未能完成操作，请刷新并核对任务状态。
+          </Callout>
+        )
       )}
       <div className="prefs drawerScroll">
         <div className="switchLine importHeading">
           <div>本地文件</div>
           <Button
             variant="default"
-            disabled={!s || pending || offline || (blocked && !importing)}
+            disabled={!s || pending || (blocked && !importing)}
             onClick={loadFile}
           >
             数据导入
@@ -515,42 +510,52 @@ export function Settings({
             内置离线样本<small>导入前可预览合并结果</small>
           </div>
           <Button variant="default" disabled={!s || blocked || pending} onClick={loadDemo}>
-            加载演示数据
+            加载测试数据
           </Button>
         </div>
+        <StatusPanel />
         {s && s.moments.length > 0 && (
-          <div className="switchLine">
-            模拟业务时点
-            <Select
-              aria-label="模拟业务时点"
-              disabled={s.busy || blocked}
-              value={time}
-              onChange={select}
-            >
-              {s.moments.map((t) => (
-                <Select.Option key={t} value={t}>
-                  {momentLabel(t)}
-                </Select.Option>
-              ))}
-            </Select>
-          </div>
+          <Collapse motion={false} lazyRender expandIconPosition="left">
+            <Collapse.Panel itemKey="demo" header="演示工具">
+              <div className="demoTime">
+                <strong>业务观察时点</strong>
+                <small>
+                  回看保留后续记录，已有后续处理的任务只读。向前切换会调度全部监测对象和平台。
+                </small>
+                <small>T+1 04:00 开始排队（Mock），12:00 首次巡检</small>
+                <small>T+2 09:00 交付前巡检</small>
+                <Select
+                  aria-label="业务观察时点"
+                  disabled={s.busy || blocked || pending}
+                  value={time}
+                  onChange={select}
+                >
+                  {s.moments.map((t) => (
+                    <Select.Option key={t} value={t}>
+                      {momentLabel(t)}
+                    </Select.Option>
+                  ))}
+                </Select>
+                <Button
+                  variant="primary"
+                  disabled={s.busy || blocked || pending || time === current}
+                  onClick={save}
+                >
+                  {pending
+                    ? "切换中…"
+                    : time === current
+                      ? "切换时点"
+                      : momentLabel(time) < momentLabel(current)
+                        ? "回看此时点"
+                        : "推进演示"}
+                </Button>
+              </div>
+            </Collapse.Panel>
+          </Collapse>
         )}
-        <div className="switchLine">
-          <label htmlFor={offlineId}>模拟断开连接</label>
-          <Switch id={offlineId} checked={offline} onChange={disconnect} />
-        </div>
-        <div className="switchLine">
-          <label htmlFor={failureId}>下次操作模拟失败</label>
-          <Switch id={failureId} checked={fail} onChange={simulate} />
-        </div>
-        <StatusPanel key={String(offline)} offline={offline} />
       </div>
       <div className="foot">
-        <Button
-          variant="primary"
-          disabled={pending}
-          onClick={() => (s && time !== current && !blocked ? save() : close())}
-        >
+        <Button variant="default" disabled={pending} onClick={close}>
           完成
         </Button>
       </div>

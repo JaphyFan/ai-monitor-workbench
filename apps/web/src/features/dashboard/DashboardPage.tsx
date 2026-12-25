@@ -10,7 +10,7 @@ import Progress from "@douyinfe/semi-ui/lib/es/progress";
 import Link from "next/link";
 import { useState } from "react";
 import { Platform } from "@/features/workbench/Common";
-import { byPlatform, metricRows, pct, stamp, tasks } from "@/features/workbench/model";
+import { byPlatform, metricRows, pct, recovering, stamp, tasks } from "@/features/workbench/model";
 import { useWorkbench } from "@/features/workbench/WorkbenchProvider";
 import { Button } from "@/shared/ui/Controls";
 import { DataPlaceholder } from "@/shared/ui/Feedback";
@@ -24,6 +24,7 @@ import "./dashboard.css";
 function Delivery({ done }: { done: number }) {
   const { snapshot: s, scope, tasksHref } = useWorkbench();
   const todo = tasks(s);
+  const running = s.rows.filter(recovering).length;
   const near = todo.filter((r) => r.delivery === "临近截止");
   const overdue = todo.filter((r) => r.delivery === "已逾期").length;
   const total = s.rows.length;
@@ -58,6 +59,7 @@ function Delivery({ done }: { done: number }) {
         </Link>
       </div>
       <div className="exceptionBar">
+        {s.hasData && running > 0 && <span>恢复中 {running} 项</span>}
         {(!s.hasData || near.length > 0) && (
           <Link className={s.hasData ? "urgent" : "soft"} href={tasksHref("near")}>
             <IconClockStroked aria-hidden="true" />
@@ -73,8 +75,8 @@ function Delivery({ done }: { done: number }) {
             <IconChevronRight aria-hidden="true" />
           </Link>
         )}
-        {s.hasData && !near.length && !overdue && (
-          <small>{total ? "当前没有临期或逾期任务" : "当前范围暂无交付计划"}</small>
+        {s.hasData && !running && !near.length && !overdue && (
+          <small>{total ? "待恢复任务中暂无临期或逾期项" : "当前范围暂无交付计划"}</small>
         )}
       </div>
       <div className="scanStatus">
@@ -92,7 +94,7 @@ function Delivery({ done }: { done: number }) {
         ) : (
           <>
             {s.hasData ? (
-              "尚未巡检"
+              "当前时点尚未巡检"
             ) : (
               <>
                 <span>上次巡检 —</span>
@@ -123,7 +125,7 @@ function Platforms({
   const platforms = byPlatform(s);
   // Configuration supplies labels only. Counts always come from the scoped task rows.
   const represented = new Set(platforms.map(({ p }) => p));
-  for (const { enabled, platform } of s.sources) {
+  for (const { enabled, platform } of s.rows.length ? s.sources : []) {
     if (!enabled || represented.has(platform) || (scope.platform && scope.platform !== platform))
       continue;
     platforms.push({ p: platform, rows: [], n: 0, d: 0, m: 0, recs: 0, rate: -1 });
@@ -131,12 +133,11 @@ function Platforms({
   }
   const ratio = (count: number, base: number) => (s.hasData ? `${count} / ${base}` : "— / —");
   const rowClass = expanded ? "comparisonRow" : "barRow";
-  const overall = pct(metrics[0].rows.length, metrics[0].den);
   return (
     <section className={expanded ? "compareTable" : "comparison"}>
       <div className="panelHead">
         <h2>平台表现</h2>
-        <small>按提及率降序</small>
+        <small>按{metrics[0].name}降序</small>
       </div>
       <div className="barList">
         <GridHeader
@@ -176,7 +177,9 @@ function Platforms({
             ) : (
               <>
                 <Button className="rate" onClick={() => drill({ index: 0, platform: p })}>
-                  <span className="sr-only">{p} 提及率</span>
+                  <span className="sr-only">
+                    {p} {metrics[0].name}
+                  </span>
                   <span className="track" aria-hidden="true">
                     <Progress
                       percent={d ? (100 * m) / d : 0}
@@ -184,7 +187,6 @@ function Platforms({
                       stroke="var(--plot)"
                       motion={false}
                     />
-                    {!!d && <s style={{ left: overall }} />}
                   </span>
                   <span className="rateValue">
                     <b>{pct(m, d)}</b>
@@ -192,7 +194,9 @@ function Platforms({
                   </span>
                 </Button>
                 <Button className="recScore" onClick={() => drill({ index: 1, platform: p })}>
-                  <span className="sr-only">{p} 推荐率</span>
+                  <span className="sr-only">
+                    {p} {metrics[1].name}
+                  </span>
                   <b>{pct(recs, d)}</b>
                   <em>{ratio(recs, d)}</em>
                 </Button>
@@ -212,12 +216,6 @@ function Platforms({
           </div>
         )}
       </div>
-      {!expanded && (
-        <small className="guide">
-          <i />
-          整体提及率 {overall}
-        </small>
-      )}
     </section>
   );
 }

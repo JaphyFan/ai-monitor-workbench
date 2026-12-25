@@ -12,6 +12,14 @@ import {
 type Operation = Pick<Command, "id" | "action"> & { origin: string; at: string };
 type Outcome = { op: Operation; receipt: Receipt };
 const storageKey = "workbench.pending";
+const actions = {
+  import: true,
+  inspect: true,
+  parse: true,
+  collect: true,
+  retry: true,
+  time: true,
+} satisfies Record<Action, true>;
 
 function persist(op: Operation | null) {
   try {
@@ -25,16 +33,24 @@ function persist(op: Operation | null) {
 function restore(): Operation | null {
   try {
     const raw = sessionStorage.getItem(storageKey);
-    if (!raw) return null;
+    if (raw === null) return null;
     const op = JSON.parse(raw);
-    return typeof op?.id === "string" &&
+    if (
+      typeof op?.id === "string" &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(op.id) &&
       typeof op.action === "string" &&
-      typeof op.origin === "string"
-      ? op
-      : null;
+      Object.hasOwn(actions, op.action) &&
+      typeof op.origin === "string" &&
+      typeof op.at === "string" &&
+      Object.keys(op).length === 4
+    ) {
+      return op;
+    }
   } catch {
-    return null;
+    // A malformed entry cannot identify a pending operation.
   }
+  persist(null);
+  return null;
 }
 
 export function useCommands({
@@ -42,16 +58,12 @@ export function useCommands({
   scope,
   view,
   blocked,
-  fail,
-  consumeFailure,
   complete,
 }: {
   snapshot?: Snapshot;
   scope: Scope;
   view: string;
   blocked: boolean;
-  fail: boolean;
-  consumeFailure: () => void;
   complete: (outcome: Outcome) => void;
 }) {
   const [progress, setProgress] = useState<Action>();
@@ -60,12 +72,14 @@ export function useCommands({
   const [unknown, setUnknown] = useState(false);
   const [attempt, retry] = useState(0);
   const pending = useRef<Operation | null>(null);
+  const lookupController = useRef<AbortController | null>(null);
+  const [missing, setMissing] = useState<{ op: Operation; signal: AbortSignal }>();
   const lock = useRef<AbortController | null>(null);
   const handleReceipt = useEffectEvent(complete);
   const [outcome, setOutcome] = useState<Outcome>();
   const at = snapshot?.at;
 
-  // Leaving a range invalidates its pending inspection, even if we navigate back.
+  // A late receipt must not navigate a different view back to the original filters.
   useEffect(() => {
     markFailed((failed) =>
       failed && (failed.origin !== view || (at && at !== failed.at)) ? undefined : failed,
@@ -88,6 +102,7 @@ export function useCommands({
     if (!op || lock.current) return;
     setUnknown(true);
     const controller = new AbortController();
+    lookupController.current = controller;
     const { signal } = controller;
     async function lookup(op: Operation) {
       try {
@@ -95,6 +110,15 @@ export function useCommands({
           cache: "no-store",
           signal,
         });
+        // Only the same-origin adapter's verified receipt error can enable manual release.
+        if (response.status === 404) {
+          const problem = await response.json();
+          if (signal.aborted || pending.current !== op) return;
+          if (problem?.code !== "NOT_FOUND") throw new Error();
+          setMissing({ op, signal });
+          report("未查到原操作回执，请先核对处理结果。");
+          return;
+        }
         if (!response.ok) throw new Error();
         const receipt: Receipt = await response.json();
         if (signal.aborted || pending.current !== op) return;
@@ -114,25 +138,48 @@ export function useCommands({
     return () => controller.abort();
   }, [attempt]);
 
+  function reconcile() {
+    if (!pending.current || lock.current) return;
+    lookupController.current?.abort();
+    setMissing(undefined);
+    report("");
+    retry((n) => n + 1);
+  }
+
+  function stopTracking() {
+    if (
+      !missing ||
+      missing.signal.aborted ||
+      pending.current !== missing.op ||
+      lock.current ||
+      blocked
+    )
+      return false;
+    lookupController.current?.abort();
+    pending.current = null;
+    persist(null);
+    setMissing(undefined);
+    setUnknown(false);
+    report("");
+    return true;
+  }
+
   const submit: Submit = async (
     action,
     { task = "", capture = "", at = "", upload, analysisMode = "mock" } = {},
   ) => {
     if ((action === "import") !== !!upload) return false;
     if (blocked || !snapshot || lock.current || pending.current) return false;
-    if (analysisMode === "live" && (action !== "parse" || fail)) return false;
+    if (analysisMode === "live" && action !== "parse") return false;
     const controller = new AbortController();
     lock.current = controller;
     report("");
     if (action === "inspect") markFailed(undefined);
     const { at: observedAt } = snapshot;
-    const inject = fail && action !== "time";
-    if (inject) consumeFailure();
     try {
       setProgress(action);
-      const pack = action === "check" || action === "import";
       const command: Command = {
-        ...(pack ? emptyScope : scope),
+        ...(upload || action === "inspect" ? emptyScope : scope),
         id: crypto.randomUUID(),
         revision: upload?.revision ?? snapshot.revision,
         action,
@@ -141,7 +188,6 @@ export function useCommands({
         task,
         capture,
         at,
-        fail: inject,
       };
       const op = { id: command.id, action, origin: view, at: observedAt };
       pending.current = op;
@@ -164,7 +210,7 @@ export function useCommands({
         if (res.status === 403 && command.analysisMode === "live") {
           const problem = await res.json().catch(() => null);
           if (problem?.code === "LIVE_NOT_ALLOWED")
-            throw new Error("本次 Live 解析未获授权，请刷新后核对可用状态。");
+            throw new Error("Live 解析暂不可用，请刷新后核对模型配置和回答内容。");
         }
         throw new Error(
           upload
@@ -213,6 +259,7 @@ export function useCommands({
     inspectionFailed: failedInspection?.origin === view && failedInspection.at === at,
     unknown,
     clearFailure: () => report(""),
-    reconcile: () => retry((n) => n + 1),
+    reconcile,
+    stopTracking: missing && !blocked ? stopTracking : undefined,
   };
 }

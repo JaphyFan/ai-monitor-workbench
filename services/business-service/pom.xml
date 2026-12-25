@@ -104,7 +104,7 @@
       <resource>
         <directory>../../docs/source/AI全栈笔试_模拟数据包</directory>
         <targetPath>offline</targetPath>
-        <includes><include>seed_all.json</include><include>dataset_manifest.json</include></includes>
+        <includes><include>seed_all.json</include></includes>
       </resource>
     </resources>
     <plugins>

@@ -1,14 +1,49 @@
 import { IconCopyStroked, IconQuote } from "@douyinfe/semi-icons";
 import SemiButton from "@douyinfe/semi-ui/lib/es/button";
 import ButtonGroup from "@douyinfe/semi-ui/lib/es/button/buttonGroup";
+import Collapse from "@douyinfe/semi-ui/lib/es/collapse";
 import { useEffect, useRef, useState } from "react";
-import { Pairs, Platform } from "@/features/workbench/Common";
+import { AnalysisEvidence, modeName } from "@/features/workbench/AnalysisEvidence";
+import { MissingReceipt, Pairs, Platform } from "@/features/workbench/Common";
 import { assetName, type Detail, deliveryTone, stamp, states } from "@/features/workbench/model";
+import { generalNotice, MarkedAnswer, RiskNotice } from "@/features/workbench/RiskNotice";
 import { resolveVersion, useTaskDetail } from "@/features/workbench/useTaskDetail";
 import { useWorkbench } from "@/features/workbench/WorkbenchProvider";
 import { Badge, Button, Select } from "@/shared/ui/Controls";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Callout, EmptyState } from "@/shared/ui/Feedback";
+import { Toast } from "@/shared/ui/Toast";
+
+function CompletionNotice({ detail }: { detail: Detail }) {
+  const last = detail.attempts.at(-1);
+  // Ignore completed history on open, including when reopening after a background run.
+  const [initialCompletion] = useState(last?.state === "completed" ? last.attempt_id : undefined);
+  const completed =
+    !detail.row.busy &&
+    last?.state === "completed" &&
+    last.after_state !== "待复核" &&
+    last.action &&
+    last.action !== "seed" &&
+    last.attempt_id !== initialCompletion
+      ? last.attempt_id
+      : undefined;
+  const [dismissed, dismiss] = useState<string>();
+  useEffect(() => {
+    if (!completed || completed === dismissed) return;
+    const timer = setTimeout(() => dismiss(completed), 3000);
+    return () => clearTimeout(timer);
+  }, [completed, dismissed]);
+
+  if (!completed || completed === dismissed || !last) return null;
+  const review = last.before_state === "有效完成";
+  return (
+    <Toast tone="success" close={() => dismiss(completed)}>
+      {review ? "复核成功" : last.before_state === "待自动分析" ? "自动分析完成" : "恢复成功"}，
+      {detail.row.version ? `V${detail.row.version} 已生效，` : ""}
+      {review ? "完成数不变。" : "已计入有效完成。"}
+    </Toast>
+  );
+}
 
 function Progress({ attempt }: { attempt: Detail["attempts"][number] }) {
   const steps =
@@ -33,18 +68,17 @@ const reasons: Record<string, string> = {
   执行卡住: "原执行已失效，可重新调度。已保存的原文和尝试会保留。",
   分析失败: "可复用本次采集的原文重新解析。",
   缺少结果: "已采集回答，尚无可用的分析结果。",
-  引用不匹配: "分析引用与该次采集来源不一致。",
+  引用不匹配: "请检查引用是否重复，或无法在采集来源及回答原文中定位。",
+  待复核: "结论存在歧义，本版本未计入统计。请核对原文和摘要。",
   证据不符: "原文中找不到该证据。",
 };
 
-const modeName = { seed_mock: "预置", mock: "Mock", live: "Live" };
+function modelDuration(durationMs: number | null) {
+  return durationMs === null ? null : `${durationMs / 1000} 秒`;
+}
 
 function describeCall(call: Detail["invocations"][number]) {
-  return [
-    modeName[call.mode],
-    call.model,
-    call.durationMs === null ? null : `${call.durationMs} ms`,
-  ]
+  return [modeName[call.mode], call.model, modelDuration(call.durationMs)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -58,15 +92,16 @@ export function TaskDetail({
   issue: string;
   close: () => void;
 }) {
-  const { snapshot: s, submit, blocked, refresh, simulateFailure, commandFailure } = useWorkbench();
+  const { snapshot: s, submit, blocked, refresh, commandFailure, stopTracking } = useWorkbench();
   const { detail, previousDetail, error, loading, retry } = useTaskDetail(task, s.revision);
   const item = detail ?? previousDetail;
   const [selected, choose] = useState<number | "current">(),
     [copied, copy] = useState("");
-  const [live, setLive] = useState(false);
+  const [liveCapture, setLiveCapture] = useState<string>();
   const [sending, send] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const evidence = useRef<HTMLElement>(null);
+  const noticeRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (copied !== "已复制") return;
     const timer = setTimeout(() => copy(""), 2000);
@@ -79,22 +114,30 @@ export function TaskDetail({
   );
   const target = selected === "current" ? undefined : (selected ?? flagged?.value.result_version);
   const { check, result, capture: cap } = item ? resolveVersion(item, target) : {};
+  const live = !!liveCapture && liveCapture === cap?.capture_id;
+  useEffect(() => {
+    if (liveCapture && !live) setLiveCapture(undefined);
+  }, [liveCapture, live]);
   const version = result?.result_version;
   const calls = new Map(item?.invocations.map((call) => [call.attemptId, call]));
   const analyzed = item?.attempts.find((attempt) => attempt.result_version === version);
   const selectedCall = analyzed && calls.get(analyzed.attempt_id);
   const liveOption = item?.liveOptions.find((option) => option.captureId === cap?.capture_id);
-  const liveReason = simulateFailure
-    ? "请先在演示设置中关闭「下次操作模拟失败」。"
-    : liveOption?.allowed
-      ? ""
-      : liveOption?.reason || "当前回答无法进行 Live 解析。";
+  const liveReason = liveOption?.allowed
+    ? ""
+    : liveOption?.reason || "当前回答无法进行 Live 解析。";
   const q = s.intents.find((i) => i.asset_id === row?.asset);
+  const notice = result && cap ? generalNotice(result, cap.raw_answer) : "";
   const idx =
     cap && result?.evidence_text.trim() ? cap.raw_answer.indexOf(result.evidence_text) : -1;
   const last = item?.attempts.at(-1);
   const source = s.sources.find((c) => c.platform === row?.platform);
+  const recollected = item?.attempts.some(
+    (a) => a.capture_id === cap?.capture_id && (a.action === "collect" || a.action === "retry"),
+  );
   const problem = check?.problem || row?.problem;
+  const pendingReview = last?.after_state === "待复核" && last.result_version !== version;
+  const needsReview = check?.problem === "待复核";
   const action = row?.action;
   const primary =
     action === "collect"
@@ -123,8 +166,10 @@ export function TaskDetail({
         ? { task, capture: cap?.capture_id, analysisMode: live ? "live" : "mock" }
         : { task },
     );
-    if (ok) choose("current");
-    else setUnconfirmed(true);
+    if (ok) {
+      setLiveCapture(undefined);
+      choose("current");
+    } else setUnconfirmed(true);
     send(false);
   };
   const checkStatus = () => {
@@ -134,6 +179,14 @@ export function TaskDetail({
   };
   return (
     <Dialog title="任务详情" kind="drawer taskDetail" close={close}>
+      {stopTracking && (
+        <MissingReceipt
+          stopTracking={() => {
+            stopTracking();
+            close();
+          }}
+        />
+      )}
       {error && (
         <Callout tone="error" role="alert">
           {error}
@@ -149,6 +202,7 @@ export function TaskDetail({
       )}
       {row && item && (
         <>
+          <CompletionNotice key={task} detail={item} />
           <div className="drawerScroll">
             <div className="identity">
               <div className="line">
@@ -157,113 +211,82 @@ export function TaskDetail({
                 <Badge className={deliveryTone(row.delivery)}>{row.delivery}</Badge>
               </div>
               <h2>{cap?.question || q?.question}</h2>
-              <div className="line">
-                <code>{row.key}</code>
-                <Button
-                  aria-label="复制业务键"
-                  variant="iconButton"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(row.key);
-                      copy("已复制");
-                    } catch {
-                      copy("请手动复制业务键");
-                    }
-                  }}
-                >
-                  <IconCopyStroked aria-hidden="true" />
-                </Button>
-                <span role="status">{copied}</span>
-              </div>
               <Pairs
                 items={{
                   业务日: row.day,
                   交付截止: stamp(row.due),
-                  首次有效: stamp(row.first),
-                  生效版本: row.version ? `V${row.version}` : "—",
+                  ...(row.first && { 首次有效: stamp(row.first) }),
+                  ...(row.version && { 生效版本: `V${row.version}` }),
                 }}
               />
-              <small>
-                {q?.intent_id} · {q?.intent_type} · {q?.scenario}
-              </small>
             </div>
-            {row.warnings.includes("缺少离线补采样本") && (
+            {!row.readOnly && row.warnings.includes("缺少离线补采样本") && (
               <Callout tone="warning">暂无可用的补采数据。</Callout>
             )}
-            {row.readOnly && <Callout tone="warning">此后还有处理记录，回看时只读。</Callout>}
-            {row.busy ? (
-              <Callout tone="info" role="status">
-                {states[row.state]}，关闭详情后仍会继续。
+            {row.readOnly && (
+              <Callout tone="warning">
+                {row.problem && `当时的问题为${row.problem}。`}
+                这项任务已有后续记录，回看时只读。可在工作台设置的「演示工具」中查看更晚的时点。
               </Callout>
-            ) : last?.state === "failed" ? (
+            )}
+            {!row.busy && last?.state === "failed" && (
               <Callout tone="error" role="alert">
                 处理失败 · {last.error_code}。
                 {last.error_code === "OUTCOME_UNKNOWN"
                   ? "调用结果未知，请先核对服务商记录，避免重复计费。"
                   : row.effective
                     ? "原有效版本保持生效。"
-                    : "可核对后重试。"}
+                    : row.readOnly || !primary
+                      ? ""
+                      : "可核对后重试。"}
               </Callout>
-            ) : last?.action && last.action !== "seed" && last.state === "completed" ? (
-              <Callout tone="success" role="status">
-                {last.before_state === "有效完成"
-                  ? "复核成功，完成数不变。"
-                  : "恢复成功，已计入有效完成。"}
+            )}
+            {!row.busy && pendingReview && (
+              <Callout tone="warning">
+                V{last.result_version} 待复核，未计入统计。请选择该版本核对证据。
               </Callout>
-            ) : null}
-            {row.busy && last && <Progress attempt={last} />}
-            {!row.busy && problem && (
-              <Callout tone="error">
+            )}
+            {!row.busy && !row.readOnly && problem && (
+              <Callout tone={problem === "待复核" ? "warning" : "error"}>
                 {check?.problem ? `V${version} · ${check.problem}` : row.problem}。
-                {reasons[problem]}
+                {primary && reasons[problem]}
                 {row.effective ? `V${row.version} 仍生效。` : ""}
               </Callout>
             )}
-            <div className="versions">
-              <h3>回答与分析</h3>
-              {versions.length > 0 && (
-                <ButtonGroup className="versionStrip" aria-label="结果版本">
-                  {versions.map(({ value: v, problem }) => (
-                    <SemiButton
-                      key={v.result_version}
-                      aria-pressed={version === v.result_version}
-                      type={version === v.result_version ? "primary" : "tertiary"}
-                      theme={version === v.result_version ? "solid" : "light"}
-                      onClick={() => choose(v.result_version)}
-                    >
-                      V{v.result_version} ·{" "}
-                      {problem || (v.result_version === row.version ? "生效" : "已替代")}
-                    </SemiButton>
-                  ))}
-                </ButtonGroup>
-              )}
-            </div>
+            {cap && (
+              <div className="versions">
+                <h3>回答与分析</h3>
+                {versions.length > 0 && (
+                  <ButtonGroup className="versionStrip" aria-label="结果版本">
+                    {versions.map(({ value: v, problem }) => (
+                      <SemiButton
+                        key={v.result_version}
+                        aria-pressed={version === v.result_version}
+                        type={version === v.result_version ? "primary" : "tertiary"}
+                        theme={version === v.result_version ? "solid" : "light"}
+                        onClick={() => choose(v.result_version)}
+                      >
+                        V{v.result_version} ·{" "}
+                        {problem || (v.result_version === row.version ? "生效" : "已替代")}
+                      </SemiButton>
+                    ))}
+                  </ButtonGroup>
+                )}
+              </div>
+            )}
             {cap ? (
               <div className="trace">
                 <section>
                   <h4>采集原文</h4>
                   <div className="traceBody">
-                    <div className="traceMeta">
-                      <code>{cap.capture_id}</code>
-                      <small>{stamp(cap.captured_at)}</small>
-                    </div>
-                    <div className="traceMeta">
-                      <span>
-                        {source?.connector_id} ·{" "}
-                        {cap.http_status === null ? "离线补采" : "离线回放"}
-                      </span>
-                      <span>HTTP {cap.http_status ?? "不适用"}</span>
-                    </div>
                     <p className="raw">
-                      {idx >= 0 && result ? (
-                        <>
-                          {cap.raw_answer.slice(0, idx)}
-                          <mark ref={evidence}>{result.evidence_text}</mark>
-                          {cap.raw_answer.slice(idx + result.evidence_text.length)}
-                        </>
-                      ) : (
-                        cap.raw_answer
-                      )}
+                      <MarkedAnswer
+                        raw={cap.raw_answer}
+                        evidence={result?.evidence_text ?? ""}
+                        notice={notice}
+                        evidenceRef={evidence}
+                        noticeRef={noticeRef}
+                      />
                     </p>
                     <small>采集来源</small>
                     <div className="url">{cap.source_url}</div>
@@ -277,35 +300,40 @@ export function TaskDetail({
                         <span>
                           V{version} · {modeName[result.model_mode]} · {stamp(result.analyzed_at)}
                         </span>
-                        <Badge className={check?.problem ? "red" : "green"}>
+                        <Badge
+                          className={needsReview ? "yellow" : check?.problem ? "red" : "green"}
+                        >
                           {check?.problem || "校验通过"}
                         </Badge>
                       </div>
-                      {selectedCall && (
-                        <div className="traceMeta">
-                          <span>模型 {selectedCall.model ?? "—"}</span>
-                          <span>
-                            耗时{" "}
-                            {selectedCall.durationMs === null
-                              ? "—"
-                              : `${selectedCall.durationMs} ms`}
-                          </span>
-                        </div>
-                      )}
                       <div className="answerFlags">
                         <Pairs
                           items={{
-                            提及: result.brand_mentioned ? "是" : "否",
-                            推荐: result.recommended ? "是" : "否",
-                            风险:
-                              result.risk_flags
-                                .map((t) => (t === "needs_verification" ? "需人工核验" : t))
-                                .join("、") || "无",
+                            提及目标: result.brand_mentioned ? "是" : "否",
+                            推荐标记: result.recommended ? "是" : "否",
+                            需核验提示: result.risk_flags.includes("needs_verification")
+                              ? "需人工核验"
+                              : "无",
                           }}
                         />
                       </div>
-                      <small>分析摘要</small>
-                      <p>{result.summary}</p>
+                      {(notice ||
+                        !result.risk_flags.includes("needs_verification") ||
+                        result.model_mode === "seed_mock") && (
+                        <>
+                          <small>分析摘要</small>
+                          <p>{result.summary}</p>
+                        </>
+                      )}
+                      <RiskNotice
+                        result={result}
+                        notice={notice}
+                        locate={() =>
+                          (noticeRef.current ?? evidence.current)?.scrollIntoView({
+                            block: "center",
+                          })
+                        }
+                      />
                       <small>原文证据</small>
                       <p>
                         <Button
@@ -318,12 +346,11 @@ export function TaskDetail({
                           {result.evidence_text}
                         </Button>
                       </p>
-                      <small>分析引用</small>
-                      <div
-                        className={`url ${check?.problem === "引用不匹配" ? "invalidText" : ""}`}
-                      >
-                        {result.citation_urls.join("、") || "无引用"}
-                      </div>
+                      <AnalysisEvidence
+                        result={result}
+                        capture={cap}
+                        invalid={check?.problem === "引用不匹配"}
+                      />
                     </div>
                   ) : (
                     <p className="soft">尚无分析结果</p>
@@ -331,94 +358,149 @@ export function TaskDetail({
                 </section>
               </div>
             ) : (
-              <div className="noCapture">
-                <Pairs items={{ 采集编号: "—", 采集时间: "—", HTTP: "—" }} />
-                <p>暂无采集回答，无法进行分析。</p>
-              </div>
+              <p className="noCapture">暂无采集回答，无法进行分析。</p>
             )}
-            <section className="block">
-              <h3>
-                执行历史 <small>{row.attempts} 次</small>
-              </h3>
-              {!item.attempts.length && <p className="soft">暂无尝试记录</p>}
-              {item.attempts
-                .slice()
-                .reverse()
-                .map((a) => {
-                  const call = calls.get(a.attempt_id);
-                  return (
-                    <div className="attempt" key={a.attempt_id}>
-                      <code>{a.attempt_id}</code>
-                      <small>
-                        {stamp(a.queued_at).slice(5)} —{" "}
-                        {a.finished_at ? stamp(a.finished_at).slice(5) : "未结束"}
-                      </small>
+            <Collapse className="taskTrace" motion={false} lazyRender expandIconPosition="left">
+              <Collapse.Panel itemKey="trace" header="技术信息">
+                <div className="traceMeta">
+                  <span>
+                    业务键 <code>{row.key}</code>
+                  </span>
+                  <Button
+                    aria-label="复制业务键"
+                    variant="iconButton"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(row.key);
+                        copy("已复制");
+                      } catch {
+                        copy("请手动复制业务键");
+                      }
+                    }}
+                  >
+                    <IconCopyStroked aria-hidden="true" />
+                  </Button>
+                  <span role="status">{copied}</span>
+                </div>
+                {q && (
+                  <div className="traceMeta">
+                    意图 {q.intent_id} · {q.intent_type} · {q.scenario}
+                  </div>
+                )}
+                {cap && (
+                  <>
+                    <div className="traceMeta">
                       <span>
-                        {call && (
-                          <small>
-                            {describeCall(call)}
-                            <br />
-                          </small>
-                        )}
-                        {states[a.state] || a.state} {a.error_code}{" "}
-                        {a.before_state && `${a.before_state} → ${a.after_state || "处理中"}`}
+                        采集编号 <code>{cap.capture_id}</code>
                       </span>
+                      <small>{stamp(cap.captured_at)}</small>
                     </div>
-                  );
-                })}
-            </section>
+                    <div className="traceMeta">
+                      <span>
+                        {source && `${source.connector_id} · `}
+                        {recollected ? "离线补采" : "离线回放"}
+                      </span>
+                      <span>HTTP {cap.http_status ?? "不适用"}</span>
+                    </div>
+                    {selectedCall && (
+                      <div className="traceMeta">
+                        <span>模型 {selectedCall.model ?? "—"}</span>
+                        <span>耗时 {modelDuration(selectedCall.durationMs) ?? "—"}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </Collapse.Panel>
+              {item.attempts.length > 0 && (
+                <Collapse.Panel itemKey="history" header={`执行历史（${row.attempts} 次）`}>
+                  {item.attempts
+                    .slice()
+                    .reverse()
+                    .map((a) => {
+                      const call = calls.get(a.attempt_id);
+                      return (
+                        <div className="attempt" key={a.attempt_id}>
+                          <code title={a.attempt_id}>{a.attempt_code}</code>
+                          <small>
+                            {stamp(a.queued_at).slice(5)} —{" "}
+                            {a.finished_at ? stamp(a.finished_at).slice(5) : "未结束"}
+                          </small>
+                          <span>
+                            {call && (
+                              <small>
+                                {describeCall(call)}
+                                <br />
+                              </small>
+                            )}
+                            {states[a.state] || a.state} {a.error_code}{" "}
+                            {a.before_state && `${a.before_state} → ${a.after_state || "处理中"}`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                </Collapse.Panel>
+              )}
+            </Collapse>
           </div>
-          {(unconfirmed || (blocked && !sending)) && (
+          {!stopTracking && (unconfirmed || (blocked && !sending)) && (
             <Callout tone="warning" role="alert">
               {commandFailure || "当前操作状态待确认，请先查询进度。"}
             </Callout>
           )}
-          {live && row.action === "parse" && !unconfirmed && !blocked && !row.busy && !loading && (
-            <Callout role={liveReason ? "alert" : "status"} tone={liveReason ? "warning" : "info"}>
-              {liveReason
-                ? `Live 暂不可用，${liveReason}`
-                : "Live 将向已授权的模型服务发送目标名称、问题、回答原文和来源地址，可能产生费用。"}
-            </Callout>
-          )}
-          <div className="foot">
-            <span>
-              {row.action === "parse" ? (
-                <>
-                  解析对象 <code>{cap?.capture_id}</code>
-                </>
-              ) : (
-                "保留原始尝试和失败记录"
-              )}
-            </span>
-            {unconfirmed || (blocked && !sending) ? (
-              <Button variant="default" onClick={checkStatus}>
-                查询操作状态
-              </Button>
-            ) : (
-              <div className="actions">
-                {row.action === "parse" && (
-                  <Select
-                    aria-label="解析模式"
-                    disabled={sending}
-                    value={live ? "Live" : "Mock"}
-                    onChange={(value) => setLive(value === "Live")}
-                  >
-                    <Select.Option value="Mock">Mock</Select.Option>
-                    <Select.Option value="Live">Live</Select.Option>
-                  </Select>
-                )}
-                <Button variant="primary" disabled={disabled} onClick={act}>
-                  {sending
-                    ? "提交中…"
-                    : row.busy
-                      ? states[row.state]
-                      : row.readOnly
-                        ? "回看中，暂不可操作"
-                        : primary || "等待处理"}
-                </Button>
-              </div>
+          {!row.readOnly &&
+            live &&
+            row.action === "parse" &&
+            !unconfirmed &&
+            !blocked &&
+            !row.busy &&
+            !loading && (
+              <Callout
+                role={liveReason ? "alert" : "status"}
+                tone={liveReason ? "warning" : "info"}
+              >
+                {liveReason
+                  ? `Live 暂不可用，${liveReason}`
+                  : "本机用户可对内置或导入的模拟回答手动使用 Live。重新解析会向模型服务发送目标名称、问题、回答原文和来源地址，可能产生费用。请勿发送真实数据或凭据。"}
+              </Callout>
             )}
-          </div>
+          {((!row.readOnly && (primary || row.busy)) || unconfirmed || blocked) && (
+            <div className="foot">
+              {row.busy && last && <Progress attempt={last} />}
+              <span>
+                {row.busy ? (
+                  <span role="status">{states[row.state]}，关闭详情后仍会继续。</span>
+                ) : row.action === "parse" ? (
+                  "解析所选回答，保留原始记录"
+                ) : (
+                  "保留原始尝试和失败记录"
+                )}
+              </span>
+              {unconfirmed || (blocked && !sending) ? (
+                <Button variant="default" onClick={checkStatus}>
+                  查询操作状态
+                </Button>
+              ) : (
+                <div className="actions">
+                  {row.action === "parse" && (
+                    <Select
+                      aria-label="解析模式"
+                      disabled={sending || !cap}
+                      value={live ? "Live" : "Mock"}
+                      onChange={(value) =>
+                        setLiveCapture(value === "Live" ? cap?.capture_id : undefined)
+                      }
+                    >
+                      <Select.Option value="Mock">Mock</Select.Option>
+                      <Select.Option value="Live">Live</Select.Option>
+                    </Select>
+                  )}
+                  <Button variant="primary" disabled={disabled} onClick={act}>
+                    {sending ? "提交中…" : row.busy ? states[row.state] : primary || "等待处理"}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </Dialog>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Select } from "@/shared/ui/Controls";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Callout } from "@/shared/ui/Feedback";
+import { MissingReceipt } from "./Common";
 import type { ImportPreview, Snapshot, Upload } from "./model";
 import { Config } from "./Setup";
 
@@ -20,6 +21,7 @@ type Props = {
   error: string;
   disabled: boolean;
   unknown: boolean;
+  stopTracking?: () => void;
 };
 
 const labels = new Map([
@@ -152,6 +154,7 @@ export function ImportView({
   error,
   disabled,
   unknown,
+  stopTracking,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [config, showConfig] = useState(false);
@@ -206,10 +209,10 @@ export function ImportView({
   const problem =
     error ||
     (check && "problem" in check ? check.problem : stale ? "数据已变化，请重新校验。" : "");
-  const name = demo ? "内置演示数据" : selection?.file?.name;
+  const name = demo ? "内置测试数据" : selection?.file?.name;
   const canChoose = !demo && !busy && !unknown && !result;
   return (
-    <Dialog title={demo ? "加载演示数据" : "数据导入"} kind="modal importDialog" close={close}>
+    <Dialog title={demo ? "加载测试数据" : "数据导入"} kind="modal importDialog" close={close}>
       <div className="drawerScroll">
         {canChoose && (
           <input
@@ -249,7 +252,15 @@ export function ImportView({
             </div>
           )
         )}
-        {result ? (
+        {!demo && !result && !busy && !unknown && (
+          <small>
+            仅可导入模拟数据，请勿上传真实数据或凭据。启用 Live
+            后，本机用户可手动将导入的回答发送给模型服务。
+          </small>
+        )}
+        {stopTracking ? (
+          <MissingReceipt stopTracking={stopTracking} />
+        ) : result ? (
           <Callout role="status" tone="success">
             {result}
           </Callout>

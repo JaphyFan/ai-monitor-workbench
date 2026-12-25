@@ -6,7 +6,7 @@ const FIRST_RETRY = 3_000;
 const MAX_RETRY = 30_000;
 
 // Only server criteria trigger a new read. Navigating between pages reuses this snapshot.
-export function useSnapshot(scope: Scope, scanId: string, offline: boolean) {
+export function useSnapshot(scope: Scope, scanId: string) {
   const { asset, platform, from, to } = scope;
   const scopeKey = JSON.stringify([asset, platform, from, to]);
   const key = JSON.stringify([scopeKey, scanId]);
@@ -32,10 +32,6 @@ export function useSnapshot(scope: Scope, scanId: string, offline: boolean) {
   }, [refreshNow]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick invalidates a read without changing its scope.
   useEffect(() => {
-    if (offline) {
-      setRefreshing(false);
-      return;
-    }
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -91,7 +87,7 @@ export function useSnapshot(scope: Scope, scanId: string, offline: boolean) {
       inFlight.current = false;
       window.clearTimeout(timer);
     };
-  }, [key, scopeKey, asset, platform, from, to, scanId, offline, tick]);
+  }, [key, scopeKey, asset, platform, from, to, scanId, tick]);
   // Dropping an obsolete scan keeps the list mounted only within the same scope.
   const clearingScan = !scanId && result?.scopeKey === scopeKey && result.key !== key;
   const snapshot = clearingScan
@@ -106,7 +102,7 @@ export function useSnapshot(scope: Scope, scanId: string, offline: boolean) {
     timeGeneration: result?.timeGeneration ?? 0,
     error,
     loading: loading || ((!snapshot || clearingScan) && !error),
-    refreshing: !offline && refreshing,
+    refreshing,
     focusRefresh,
     refreshNow,
     reload,

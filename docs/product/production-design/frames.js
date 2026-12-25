@@ -12,10 +12,10 @@ const titleMark = `<div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32
 const dates = ['2026-10-10','2026-10-11','2026-10-12','2026-10-13'];
 const emptyState = (symbol,title,copy,action='',style='') => `<div class="empty ${style}">${icon(symbol)}<h3>${title}</h3><p>${copy}</p>${action}</div>`;
 const causeLabels=['任务缺失','采集失败','分析失败','排队超时','执行卡住','缺少结果','引用不匹配'];
-// counts = near deadline, overdue, historical alerts. Recovery is a separate classification.
+// counts = near deadline, overdue, resolved historical alerts. Recovery is a separate classification.
 const recoveryCount=set=>set.causes.reduce((sum,n)=>sum+n,0);
 const defaultSet = {
-  stages:[144,132,126,118,101,100], counts:[11,33,8], causes:[12,8,8,6,6,3,1], platforms:[['Perplexity',48,39,28,21],['ChatGPT',48,30,20,14],['Gemini',48,31,20,13]]
+  stages:[144,132,126,118,101,100], counts:[11,33,5], causes:[12,8,8,6,6,3,1], platforms:[['Perplexity',48,39,28,21],['ChatGPT',48,30,20,14],['Gemini',48,31,20,13]]
 };
 const sets = {
   scope:{stages:[12,11,10,9,8,7],counts:[0,5,0],causes:[1,1,1,1,0,0,1],platforms:[['Gemini',4,3,3,2],['Perplexity',4,4,2,1],['ChatGPT',4,0,0,0]],asset:'B002',day:dates[0]},
@@ -79,12 +79,12 @@ function topbar(section,id,set,demo=false) {
       ${section==='tasks'?scanButton(id,set):''}</div></header>`;
 }
 function platformComparison({stages,platforms}){
-  const done=stages[5],mention=platforms.reduce((s,x)=>s+x[3],0);
+  const done=stages[5];
   return `<section class="comparison"><div class="panelHead"><h2>平台表现</h2><small>按提及率降序</small></div>
-    <div class="barList"><div class="barRow colhead"><span>平台</span><span>有效 / 应有</span><span>提及 / 有效</span><span>提及率</span><span>推荐率</span></div>
+    <div class="barList"><div class="barRow colhead"><span>平台</span><span>有效 / 应有</span><span>提及 / 有效</span><span>提及率</span><span>推荐标记率</span></div>
     ${platforms.map(([p,n,d,m,recs])=>`<div class="barRow">${platform(p)}<span>${d} <em>/ ${n}</em></span><span>${d?`${m} <em>/ ${d}</em>`:'—'}</span>
-      <div class="rate"><div class="track"><i style="width:${d?pct(m,d):'0'}"></i>${d?`<s style="left:${pct(mention,done)}"></s>`:''}</div><b>${pct(m,d)}</b></div><span class="recScore"><b>${pct(recs,d)}</b>${d?`<em>${recs} / ${d}</em>`:''}</span></div>`).join('')}</div>
-    <small class="guide">${done?`<i></i>整体提及率 ${pct(mention,done)}`:'暂无有效回答，暂不计算表现指标'}</small>
+      <div class="rate"><div class="track"><i style="width:${d?pct(m,d):'0'}"></i></div><b>${pct(m,d)}</b></div><span class="recScore"><b>${pct(recs,d)}</b>${d?`<em>${recs} / ${d}</em>`:''}</span></div>`).join('')}</div>
+    ${done?'':'<small class="guide">暂无有效回答，暂不计算表现指标</small>'}
   </section>`;
 }
 function stagesPanel(set) {
@@ -99,7 +99,7 @@ function taskSummary(set){
   const total=recoveryCount(set);
   const reasons=set.causes.map((n,i)=>n?jump(i===1&&set===defaultSet?'filtered':'',`${causeLabels[i]} <b>${n}</b>`):'').join('');
   return `<div class="metrics taskSummary">${stagesPanel(set)}
-    <section><div class="panelHead"><h2>待恢复原因</h2>${jump(todoTarget(set),`待恢复 <b>${total}</b>${icon('ChevronRight')}`,'link')}</div>
+    <section><div class="panelHead"><h2>当前问题</h2>${jump(todoTarget(set),`待恢复 <b>${total}</b>${icon('ChevronRight')}`,'link')}</div>
       ${total?`<div class="causes">${reasons}</div>`:`<p class="noIssues">${set===sets.waiting?'尚未到交付日，任务正常等待。':'当前范围已全部交付。'}</p>`}
     </section></div>`;
 }
@@ -145,7 +145,7 @@ function taskRow([id,p,date,delivery,exec,n,reason,mentioned,hist],history,targe
 function list(id,set) {
   const history=id==='history', todo=['todo','scopeTodo','zero','inspected','diff','clear','near','overdue'].includes(id), tab=history?2:todo?1:0;
   const counts=[set.stages[0],recoveryCount(set),set.counts[2]];
-  const rows=id==='scopeTodo'?examples.scope.filter(r=>r[3]==='已逾期'):examples[id]||examples[todo?'todo':'overview'];
+  const rows=history?examples.history.filter(r=>r[7]!==null):id==='scopeTodo'?examples.scope.filter(r=>r[3]==='已逾期'):examples[id]||examples[todo?'todo':'overview'];
   const local={filtered:['采集失败',rows.length],near:['临近截止',set.counts[0]],overdue:['已逾期',set.counts[1]],scopeTodo:['已逾期',set.counts[1]]}[id];
   const total=local?local[1]:counts[tab],last=Math.ceil(total/10),pages=last<=5?Array.from({length:last},(_,i)=>i+1):[1,2,3,'…',last];
   const states={
@@ -163,16 +163,16 @@ function list(id,set) {
 }
 function inspection(id) {
   if(id==='scanError')return `<div class="wideNote">${callout('巡检未完成','连接超时。上次成功于 10-15 08:45，未更新巡检结果。','red')}${jump('scanning',btn('重试巡检','RefreshCw'))}</div>`;
-  if(id==='scanning')return `<div class="wideNote">${callout('正在核对 144 项任务','已检查 96 项，包含当前范围内的全部分页。')}<b>96 / 144</b></div>`;
-  if(id==='clear'||id==='zero')return `<div class="inspect inspectLine"><b>已巡检 1 项</b><span>待恢复 ${id==='clear'?0:1} 项</span><small>单品无独立快照</small><small>10-15 09:00</small></div>`;
+  if(id==='scanning')return `<div class="wideNote">${callout('正在核对 144 项任务','已检查 96 项。巡检覆盖当时可见的全部任务和报表。')}<b>96 / 144</b></div>`;
+  if(id==='clear'||id==='zero')return `<div class="inspect inspectLine"><b>当前范围已巡检 1 项</b><span>待恢复 ${id==='clear'?0:1} 项</span><small>单品无独立快照</small><small>10-15 09:00</small></div>`;
   if(!['inspected','diff'].includes(id))return '';
   const diffs=[['曜星影像','Gemini','10','12',3,2,'75%','50%'],['伏能电池','Gemini','11','13',3,4,'100%','75%'],['伏能电池','Gemini','12','14',4,3,'91.67%','66.67%'],['宠行科技','ChatGPT','13','15',4,3,'100%','100%'],['伏能电池','Perplexity','13','15',4,3,'100%','100%']];
   const versus=(a,b)=>a===b?`${a}`:`<span>${a} ${icon('ArrowRight')} <b>${b}</b></span>`;
   return `<section class="inspect"><div class="inspectLine"><b>${icon('CircleCheck')} 已巡检 144 项</b><small>10-15 09:00</small>
-    ${['待恢复 44','重复执行 8','证据不符 4','引用不匹配 2'].map(v=>`<span class="link">${v}</span>`).join('')}
+    ${['待恢复 44 项','重复执行 8 项','证据不符 4 版','引用不匹配 2 版'].map(v=>`<span class="link">${v}</span>`).join('')}
     ${jump(id==='diff'?'inspected':'diff','报表差异 5 组'+icon(id==='diff'?'ChevronDown':'ChevronRight'),'link')}</div>
-    ${id==='diff'?`<div class="diffs"><p>已核对 36 组快照。箭头左侧为原报表，右侧为快照生成时的有效明细。</p>
-    <div class="diffRow colhead"><span>品牌 / 平台</span><span>业务日</span><span>生成时间</span><span>应有数</span><span>完成数</span><span>提及率</span><span>推荐率</span></div>
+    ${id==='diff'?`<div class="diffs"><p>已核对 36 组快照。箭头由原报表指向重算结果，按报表导入时已有的计划和快照生成时生效的预置结果核对。</p>
+    <div class="diffRow colhead"><span>品牌 / 平台</span><span>业务日</span><span>生成时间</span><span>应有数</span><span>有效完成数</span><span>目标提及率</span></div>
     ${diffs.map(([a,p,d,t,n,m,r,s])=>`<div class="diffRow"><b>${a} · ${p}</b><span>10-${d}</span><span>10-${t} 09:00</span><span>4</span><span>${versus(n,m)}</span><span>${versus(r,s)}</span></div>`).join('')}</div>`:''}</section>`;
 }
 function taskScreen(id='tasks') {
@@ -195,7 +195,7 @@ const issueText={
   collection:['采集失败','上游限流，未取得有效回答。补采会创建新的采集记录。'],
   stalled:['排队超时','原尝试未执行。确认已超时，可重新调度。'],
   running:['执行卡住','原执行已失效，可重新调度。已保存的原文和尝试会保留。'],
-  citation:['引用不匹配','V1 的引用与本次采集来源不同，尚无有效版本。'],
+  citation:['引用不匹配','V1 的引用无法在采集来源或原文中定位，尚无有效版本。'],
   parse:['分析失败','模型响应超时。可复用本次采集的原文重新解析。'],
   absent:['缺少分析结果','采集已完成，但没有可用的分析结果。'],
   invalid:['V1 证据不符','原文中找不到该证据。V2 已生效，任务只计一次。'],
@@ -218,7 +218,10 @@ function detail(id) {
   const idx=detailIds[id],rec=records[idx],[a,p,d]=rec.key.split('|'),[name,,q,intent,type,scene]=assets[a];
   const repaired=id==='recovered', later=id==='verifyDone', bad=id==='invalid'||id==='citation', active=idx===9||later?2:idx===17||idx===36||repaired?1:0;
   const ver=id==='invalid'?1:active||1, first=repaired?'10-15 09:00':active?rec.results[active===2&&idx===9?1:0][1]:'—';
-  const c=repaired?repairCapture:rec.captures[idx===9?ver-1:0],r=repaired?repairResult:later?reviewResult:rec.results[ver-1];
+  const c=repaired?repairCapture:rec.captures[idx===9?ver-1:0];
+  const mock=repaired?repairResult:later?reviewResult:null;
+  // Neither Mock example contains a source link or a verification warning in the answer.
+  const r=mock?[mock[0],mock[1],`回答提及${name}，未明确推荐。`,mock[3],[],mock[5],mock[6],[]]:rec.results[ver-1];
   const urgent=nearIds.includes(id);
   const delivery=repaired?'逾期恢复':active?'按时交付':urgent?'临近截止':'已逾期';
   const issue=issueText[urgent?(id==='nearCollect'?'collection':'parse'):id];
@@ -230,9 +233,9 @@ function detail(id) {
     <p class="raw">${r&&c[3].includes(r[3])?esc(c[3]).replace(esc(r[3]),`<mark>${esc(r[3])}</mark>`):esc(c[3])}</p>
     <small>采集来源</small><div class="url">${esc(c[2])}</div></div>`;
   const result=()=>`<div class="traceBody"><div class="traceMeta"><span>V${ver} · ${later||repaired?'Mock':'预置'} · ${esc(r[1])}</span>${statusTag(bad?'未通过':'校验通过',bad?'red':'green')}</div>
-    <div class="answerFlags">${pairs([['提及',r[5]?'是':'否'],['推荐',r[6]?'是':'否'],['风险',r[7].length?esc(r[7].join('、')):'无']])}</div>
+    <div class="answerFlags">${pairs([['提及目标',r[5]?'是':'否'],['推荐标记',r[6]?'是':'否'],['需核验提示',r[7].length?'需人工核验':'无']])}</div>
     <small>分析摘要</small><p>${esc(r[2])}</p><small>原文证据</small><p class="${id==='invalid'?'invalidText':'evidenceLink'}">${icon('Quote')}${esc(r[3])}</p>
-    <small>分析引用</small><div class="url ${id==='citation'?'invalidText':''}">${r[4].length?r[4].map(esc).join('<br>'):'无引用'}</div></div>`;
+    <small>分析引用</small><div class="url ${id==='citation'?'invalidText':''}">${r[4].length?r[4].map(url=>esc(url)+(url===c[2]?'（采集来源）':'')).join('<br>'):'无引用'}</div></div>`;
   return `<div class="drawer">${header}<div class="drawerScroll">
     <div class="identity"><div class="line">${platform(p)}<span>${esc(name)}</span>${statusTag(delivery,repaired||urgent?'yellow':active?'green':'red')}</div><h2>${esc(q)}</h2>
     <div class="line"><code>${esc(rec.key)}</code>${icon('Copy')}</div>
@@ -267,11 +270,8 @@ function config(id,back='overview') {
 }
 function settings(id) {
   const [title,copy,n]=serviceCopy[id]||serviceCopy.service;
-  const toggle=(t,s,on)=>`<div class="switchLine"><div><b>${t}</b><small>${s}</small></div><i class="switch ${on?'on':''}"></i></div>`;
   return `<div class="modal settings"><div class="drawerHead"><h2>演示设置</h2>${icon('X')}</div><div class="prefs">
     <div class="switchLine"><div><b>模拟业务时点</b><small>所有标签页共用</small></div>${selectBox('2026-10-15 09:00')}</div>
-    ${toggle('模拟断开连接','恢复连接后先查询原操作进度。',false)}
-    ${toggle('下次操作模拟失败','仅影响下一次加载、巡检或单条处理。',true)}
     <div class="switchLine"><div><b>服务状态</b><small>${title} ${n?statusTag('Mock · 本地模拟','blue'):''}</small><small>${copy}${n?' '+n+' 项':''}</small></div>${btn('刷新状态','RefreshCw',id==='serviceLoad'?'disabled':'textOnly')}</div></div>
     <div class="foot">${btn('完成','','primary')}</div></div>`;
 }
@@ -310,7 +310,7 @@ function components(id) {
     ['输入校验',`<div>${selectBox('2026-10-16 09:00','CalendarDays','invalidField')}<small class="invalidText">请选择可回看的业务时点</small></div>${selectBox('全部平台','','disabled')}`],
     ['次要操作',btn('重试','RefreshCw')+btn('重置','','textOnly')+btn('关闭')+btn('','X')],
     ['开关与选择',`<i class="switch"></i><i class="switch on"></i><div class="versionStrip"><span>V1 · 已替代</span><span class="isSelected">V2 · 生效</span></div>`],
-    ['分页与标签',`<div class="tabs"><span class="current">全部 <b>144</b></span><span>待恢复 <b>44</b></span><span>历史异常 <b>8</b></span></div>`]
+    ['分页与标签',`<div class="tabs"><span class="current">全部 <b>144</b></span><span>待恢复 <b>44</b></span><span>历史异常 <b>5</b></span></div>`]
   ]:[
     ['交付状态',[['未到交付日',''],['临近截止','yellow'],['已逾期','red'],['按时交付','green'],['逾期恢复','yellow']].map(x=>statusTag(...x)).join('')],
     ['结果与来源',statusTag('预置')+statusTag('Mock','blue')+statusTag('Live','blue')+statusTag('未通过','red')+statusTag('校验通过','green')+statusTag('曾恢复','blue')],
@@ -379,15 +379,16 @@ const brandStats = {
   breakdown:[['Gemini',3,3,2,2,0,3,2],['Perplexity',4,2,1,1,1,3,2],['ChatGPT',0,0,0,0,0,0,0]],
   sources:[['voltica.example',4],['reviewhub.example',2]]
 };
-const metricNames=['提及率','推荐率','提及后推荐率','引用覆盖率','官网引用率','风险标记率'];
+const metricNames=['提及率','推荐标记率','提及后推荐标记率','分析引用覆盖率','官网来源覆盖率','需核验回答占比'];
 const metricRules=[
-  '提及当前目标的有效回答数 ÷ 全部有效回答数',
-  '明确推荐当前目标的有效回答数 ÷ 全部有效回答数',
-  '同时提及并推荐的有效回答数 ÷ 提及当前目标的有效回答数',
-  '含至少一条合规引用的有效回答数 ÷ 全部有效回答数',
-  '引用当前对象官方域名的有效回答数 ÷ 全部有效回答数',
-  '含至少一项风险标记的有效回答数 ÷ 全部有效回答数'
+  '提及目标的有效回答数 ÷ 全部有效回答数',
+  '生效分析标记为推荐的回答数 ÷ 全部有效回答数。标记不一定代表原文明示推荐。',
+  '同时提及目标且标记为推荐的有效回答数 ÷ 提及目标的有效回答数',
+  '生效分析含至少一条合规引用的回答数 ÷ 全部有效回答数。引用可来自采集地址，原文未必包含该链接。',
+  '分析引用含目标官网来源的有效回答数 ÷ 全部有效回答数。按任务目标的官网主机名精确匹配，无需提及目标或在正文中列出链接。',
+  '生效分析标记为需人工核验的回答数 ÷ 全部有效回答数。按整条回答统计，提示可能涉及通用场景或其他对象，不代表产品有缺陷。'
 ];
+const domainRule='分析引用含该域名的有效回答数 ÷ 含分析引用的有效回答数。同一域名每条回答只计一次，多个域名的占比之和可能超过 100%。';
 function ratios([n,m,r,b,f,c,o]) {
   return [[m,n],[r,n],[b,m],[c,n],[o,n],[f,n]];
 }
@@ -400,7 +401,7 @@ function trendPlot(){
       ${points.map(([n,m,r],i)=>`<circle cx="${X(i)}" cy="${y(i)}" r="4.5" fill="white" stroke="${color}" stroke-width="2.8"/><text class="directLabel" x="${X(i)}" y="${y(i)+(col===1?-14:25)}" fill="${color}">${pct(col===1?m:r,n)}</text>`).join('')}`;
   };
   const height=226;
-  return `<svg class="trend" viewBox="0 0 770 ${height}" role="img" aria-label="四个业务日的提及率和推荐率">
+  return `<svg class="trend" viewBox="0 0 770 ${height}" role="img" aria-label="四个业务日的提及率和推荐标记率">
       ${[0,25,50,75,100].map(v=>`<line x1="52" y1="${Y(v)}" x2="756" y2="${Y(v)}" stroke="#dde4ef" stroke-dasharray="${v?'4 4':'none'}"/><text x="39" y="${Y(v)+5}" text-anchor="end">${v}%</text>`).join('')}
       ${dates.map((d,i)=>`<text x="${X(i)}" y="${height-32}">${d}</text><text x="${X(i)}" y="${height-10}" class="sampleCount" font-size="12">有效 ${points[i][0]} 项</text>`).join('')}
       ${series(1,'#2358d8')}${series(2,'#087966')}
@@ -420,7 +421,7 @@ const questionIds=['questions','questionDetail'];
 function questionTable(rows,compact=false){
   const head=compact?'<span>监测提问 / 对象</span>':'<span>监测提问</span><span>监测对象</span>';
   return `<div class="questionTable ${compact?'compact':''}">
-    <div class="questionRow colhead">${head}<span>有效回答</span><span>未提及</span><span>提及未推荐</span></div>
+    <div class="questionRow colhead">${head}<span>有效回答</span><span>未提及</span><span>提及未标记推荐</span></div>
     ${rows.map(({asset,valid,answers})=>{
       const [name,,question]=assets[asset],absent=answers.filter(a=>a[2]==='未提及').length;
       const label=compact?`<span><span class="promptName">${esc(question)}</span><small>${esc(name)}</small></span>`:
@@ -431,7 +432,7 @@ function questionTable(rows,compact=false){
 function questionPanel(brand,compact){
   const list=brand?scopeQuestionSamples:questionSamples;
   return `<section class="questionPanel"><div class="panelHead"><h2>值得关注的提问</h2>
-    ${compact?'':'<small>按「未提及」与「提及未推荐」的合计次数排序</small>'}
+    ${compact?'':'<small>按「未提及」与「提及未标记推荐」的合计次数降序排列</small>'}
     ${list.length>3?jump('questions',`查看全部 ${list.length} 条${icon('ChevronRight')}`,'link'):''}</div>
     ${questionTable(list.slice(0,3),compact)}</section>`;
 }
@@ -446,24 +447,24 @@ function questionDrawer(id,base='overview',asset){
   const context=brand?'伏能电池及旗下产品 · 10-10':'全部监测对象 · 全部业务日';
   const body=detail?`<div class="focusQuestion">
       <small>${esc(name)} · ${current.asset} · ${brand?'10-10':'全部业务日'}</small><h2>${esc(question)}</h2>
-      <div>有效回答 <b>${valid}</b>　 未提及 <b>${absent}</b>　 提及未推荐 <b>${answers.length-absent}</b></div></div>
+      <div>有效回答 <b>${valid}</b>　 未提及 <b>${absent}</b>　 提及未标记推荐 <b>${answers.length-absent}</b></div></div>
     <div class="panelHead focusHead"><h3>相关回答（${answers.length}）</h3><small>按业务日降序</small></div>
     ${answers.map(([date,p,state,no,excerpt],i)=>`<details class="focusAnswer" name="answer" ${i?'':'open'}>
-      <summary><span>${date}</span>${platform(p)}<span>${state}</span><span>原文摘录 ${icon('ChevronDown')}</span></summary>
+      <summary><span>${date}</span>${platform(p)}<span>${state==='未提及'?'未提及':'提及未标记推荐'}</span><span>原文摘录 ${icon('ChevronDown')}</span></summary>
       <div><p>${esc(questionExcerpts[excerpt])}</p><small>采集编号　${esc(no)}</small></div></details>`).join('')}`:
     `<div class="panelHead focusHead"><h3>共 ${list.length} 个提问</h3><small>${context}</small></div>
-      <p class="questionRule">按「未提及」与「提及未推荐」的合计次数排序，同一条有效回答只计一次。</p>
+      <p class="questionRule">按「未提及」与「提及未标记推荐」的合计次数降序排列，同一条有效回答只计一次。</p>
       ${questionTable(list,true)}`;
   return `<div class="overlay side"><div class="backdrop">${dashboard(base)}</div>
     <section class="drawer questionDrawer" role="dialog" aria-modal="true" aria-label="${title}">
       <div class="drawerHead"><h2>${title}</h2>${jump(base,icon('X'),'closeFrame')}</div>
       <div class="drawerScroll">${body}</div>
-      <div class="foot">${detail?jump('questions',icon('ArrowLeft')+'提问列表','link'):'<small>是否适合推荐取决于提问意图。</small>'}${jump(base,btn('关闭'))}</div>
+      <div class="foot">${detail?jump('questions',icon('ArrowLeft')+'提问列表','link'):'<small>未标记推荐不代表负面评价，请结合提问意图判断。</small>'}${jump(base,btn('关闭'))}</div>
     </section></div>`;
 }
 function domains(stats){
   const cited=stats.sums[5];
-  return `<section class="domainPanel"><div class="panelHead"><h2>引用来源</h2><small>按含引用的 ${cited} 条回答统计，同一回答的同一域名只计一次</small></div>
+  return `<section class="domainPanel"><div class="panelHead"><h2>引用来源</h2><small>以含分析引用的 ${cited} 条有效回答为分母，同一回答的同一域名只计一次</small></div>
     <div class="domainList">${stats.sources.map(([name,n])=>jump(name==='reviewhub.example'?'sourceDetail':'',
       `<span class="domainName">${name}</span><span class="statTrack"><i style="width:${pct(n,cited)}"></i></span><b>${pct(n,cited)}</b><small>${n} 条</small>`,'domainLine')).join('')}</div>
     </section>`;
@@ -483,8 +484,8 @@ function answerSummary(id,set,checked){
   const brand=set===sets.scope,stats=brand?brandStats:allStats;
   const expanded=['moreMetrics','scopeMetrics','checkedMetrics'].includes(id);
   const [less,more]=brand?['homeScope','scopeMetrics']:checked?['homeChecked','checkedMetrics']:['overview','moreMetrics'];
-  const trend=brand?'':`<section class="homeTrend"><div class="panelHead"><h2>提及与推荐趋势</h2>
-    <div class="plotKey"><span>提及率</span><span>推荐率</span></div></div>${trendPlot()}</section>`;
+  const trend=brand?'':`<section class="homeTrend"><div class="panelHead"><h2>提及与推荐标记趋势</h2>
+    <div class="plotKey"><span>提及率</span><span>推荐标记率</span></div></div>${trendPlot()}</section>`;
   const questions=questionPanel(brand,brand!==expanded);
   const comparison=expanded?expandedPlatforms(set,stats):platformComparison(set);
   const charts=(left,right)=>`<div class="charts">${left}${right}</div>`;
@@ -506,14 +507,14 @@ function metricDrawer(id,origin){
   const rules=id==='metricGuide';
   const title=rules?'指标口径':source?'reviewhub.example 的引用明细':metricNames[index]+'明细';
   const body=rules?
-    callout(`当前范围有 ${stats.sums[0]} 条有效回答`,'每个对象、平台和业务日只取一个生效结果。分母为零时显示「—」。')+
+    callout(`当前范围有 ${stats.sums[0]} 条有效回答`,'每个对象、平台和业务日只取最新通过校验的结果。预置标记来自导入数据，Mock 按本地规则判断，Live 由模型判断。分母为零时显示「—」。')+
     metricNames.map((name,i)=>block(name,`<p>${metricRules[i]}</p><small>${ratios(stats.sums)[i].join(' / ')} = ${pct(...ratios(stats.sums)[i])}</small>`,'metricRule')).join('')+
-    block('引用域名的回答占比','<p>引用过该域名的回答数 ÷ 含引用的有效回答数。同一回答可引用多个域名，各项之和可能超过 100%。</p>'):
+    block('域名回答占比',`<p>${domainRule}</p>`):
     answerList(index,source,stats);
   return `<div class="overlay side"><div class="backdrop">${dashboard(base)}</div><div class="drawer">
     <div class="drawerHead"><h2>${title}</h2>${jump(base,icon('X'),'closeFrame')}</div>
     <div class="drawerScroll">${body}</div>
-    <div class="foot"><span>${source?jump('coverageDetail',icon('ArrowLeft')+'引用覆盖率明细','link'):index===5?'风险标记需结合原文复核。':'仅统计当前范围的有效回答。'}</span>${jump(base,btn('关闭'))}</div></div></div>`;
+    <div class="foot"><span>${source?jump('coverageDetail',icon('ArrowLeft')+'分析引用覆盖率明细','link'):index===5?'核验提示可能涉及其他对象，请核对原文。':'仅统计当前范围的有效回答。'}</span>${jump(base,btn('关闭'))}</div></div></div>`;
 }
 function scopeAnswerRows(id){
   return scopeResults.flatMap(([asset,p,date,mentioned,recommended,domain,flagged])=>{
@@ -533,12 +534,12 @@ function answerList(index,source,stats){
   const rows=stats===brandStats?scopeAnswerRows(source?'sourceDetail':metricIds[index]):
     source?sourceRows:[mentionRows,recommendedRows,recommendedRows,coverageRows,officialRows,riskRows][index];
   const [n,d]=source?[stats.sources.find(([name])=>name==='reviewhub.example')[1],stats.sums[5]]:ratios(stats.sums)[index];
-  const rule=source?'引用该域名的回答数 ÷ 含引用的有效回答数':metricRules[index];
+  const rule=source?domainRule:metricRules[index];
   const last=Math.ceil(n/10),pages=last<=5?Array.from({length:last},(_,i)=>i+1):[1,2,3,'…',last];
   return `${callout(`${source?'域名回答占比':metricNames[index]} ${pct(n,d)}（${n} / ${d}）`,rule,index===5?'yellow':'blue')}
-    ${index===3?domains(stats)+'<h3 class="citedAnswers">含引用的回答</h3>':''}
+    ${index===3?domains(stats)+'<h3 class="citedAnswers">含分析引用的回答</h3>':''}
     ${rows.map(([a,p,date,value])=>`<div class="riskRow"><div><b>${esc(assets[a][0])}</b><small>${date} · ${p} · ${a}</small></div>
-      <span>${typeof value==='boolean'?value?'已提及并推荐':'已提及，未推荐':value==='needs_verification'?'需人工核验':esc(value)}</span>
+      <span>${typeof value==='boolean'?value?'已提及，已标记推荐':'已提及，未标记推荐':value==='needs_verification'?'需人工核验':esc(value)}</span>
       <span class="link">查看原文 ${icon('ChevronRight')}</span></div>`).join('')}
     <div class="pagination"><small>共 ${n} 项，每页 10 项</small><div>${icon('ChevronLeft')}${pages.map(p=>`<span class="${p===1?'at':''}">${p}</span>`).join('')}${icon('ChevronRight')}</div></div>`;
 }

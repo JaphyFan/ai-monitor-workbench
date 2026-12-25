@@ -19,7 +19,7 @@ class ChatCompletionsAdapterTest {
     private final AtomicInteger calls = new AtomicInteger();
     private HttpServer server;
     private String base;
-    private volatile String path, method, authorization, body;
+    private volatile String path, method, authorization, apiKey, contentType, body;
     private volatile int status = 200;
     private volatile int delay;
     private volatile String response = """
@@ -37,6 +37,8 @@ class ChatCompletionsAdapterTest {
                 path = exchange.getRequestURI().toString();
                 method = exchange.getRequestMethod();
                 authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                apiKey = exchange.getRequestHeaders().getFirst("api-key");
+                contentType = exchange.getRequestHeaders().getFirst("Content-Type");
                 body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 if (status == 0) return;
                 if (delay > 0) {
@@ -61,6 +63,19 @@ class ChatCompletionsAdapterTest {
         var prompts = AnalysisPromptFactory.load(format);
         var chat = new ChatCompletionsAdapter().create(settings, prompts.schema());
         return new SpringAiAnalysisProvider(chat, settings, prompts);
+    }
+
+    @Test void configuredLoopbackOmitsCredentialsAndDoesNotProbeOnStartup() throws IOException {
+        var result = configured(environment().withProperty("AI_BASE_URL", base).withProperty("AI_API_KEY", ""));
+        assertNull(result.issue());
+        assertEquals(0, calls.get());
+        assertEquals("", result.provider().analyze(INPUT).error());
+        assertEquals(1, calls.get());
+        assertEquals("/v1/chat/completions", path);
+        assertNull(authorization);
+        assertNull(apiKey);
+        assertTrue(contentType.startsWith("application/json"));
+        assertEquals(5000, AnalysisPromptFactory.JSON.readTree(body).get("max_tokens").asInt());
     }
 
     @Test void strictModeSendsExactlyOneRequestToConfiguredEndpoint() throws IOException {

@@ -58,7 +58,7 @@
           }
         },
         "403": {
-          "description": "LIVE_NOT_ALLOWED if Live authorization is denied, LOCAL_ONLY for non-local callers.",
+          "description": "LIVE_NOT_ALLOWED when Live is unavailable, its configuration changed or the capture is ineligible. LOCAL_ONLY for non-local callers.",
           "headers": {
             "X-Request-ID": {
               "schema": {
@@ -291,8 +291,7 @@
       "platform",
       "from",
       "to",
-      "revision",
-      "fail"
+      "revision"
     ],
     "properties": {
       "id": {
@@ -300,9 +299,9 @@
         "format": "uuid"
       },
       "action": {
+        "description": "inspect 按当前业务观察时点执行全量巡检。对象、平台和业务日期不限制巡检范围。",
         "type": "string",
         "enum": [
-          "check",
           "import",
           "inspect",
           "parse",
@@ -318,6 +317,7 @@
         "type": "string"
       },
       "at": {
+        "description": "time 命令须选用 moments 中的时点。向前跨过 T+1 04:00 会为符合条件的任务排入 Mock 分析，T+1 12:00 首次全量巡检，T+2 09:00 再次全量巡检。回看不触发调度。",
         "type": "string"
       },
       "asset": {
@@ -336,9 +336,6 @@
         "type": "integer",
         "minimum": 0
       },
-      "fail": {
-        "type": "boolean"
-      },
       "analysisMode": {
         "type": "string",
         "enum": [
@@ -346,7 +343,7 @@
           "mock",
           "live"
         ],
-        "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none. Live cannot simulate failure."
+        "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none."
       }
     }
   },
@@ -366,7 +363,7 @@
         "type": "string"
       },
       "scanId": {
-        "description": "有巡检结果时返回巡检标识。当前范围没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
+        "description": "有巡检结果时返回巡检标识。当前时点没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
         "type": "string"
       }
     }

@@ -39,17 +39,20 @@
   padding-top: var(--space-4);
   border-top: 1px solid var(--rule);
 }
+.metricRules > p {
+  margin-bottom: var(--space-4);
+}
+.metricRules p {
+  color: var(--muted);
+  font-size: 13px;
+}
 .metricRules dl,
 .metricRules section p {
   margin-top: var(--space-2);
 }
-.metricRules section p {
-  color: var(--muted);
-  font-size: 13px;
-}
 .metricRules dl > div {
   display: grid;
-  grid-template-columns: 7em 1fr;
+  grid-template-columns: 8em 1fr;
   gap: var(--space-3);
   padding-block: 5px;
 }

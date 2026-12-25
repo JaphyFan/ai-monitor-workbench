@@ -21,7 +21,7 @@ class MergeTest {
                 List.of(new Asset(brand, name, brand, name, "example.com", "tenant", true)),
                 List.of(new Intent("I" + brand, brand, "问题", "类型", "场景")),
                 List.of(new Task(key, brand, brand, "tenant", "I" + brand, platform, day, "问题", time.plusDays(2).withHour(12))),
-                List.of(new Attempt("T" + id, key, number, "completed", time, time, "", null, null, null, null, null)),
+                List.of(new Attempt("T" + id, null, key, number, "completed", time, time, "", null, null, null, null, null)),
                 List.of(new Capture("C" + id, key, brand, platform, day, "I" + brand, "问题", "回答",
                         "https://example.com", time, 200, true)),
                 List.of(new Result("R" + id, key, "C" + id, "seed_mock", false, false, List.of(),
@@ -95,7 +95,9 @@ class MergeTest {
         var first = withWorker(ORIGINAL, "worker-1");
         var old = Merge.apply(ORIGINAL, first, EMPTY, List.of());
         assertEquals(ORIGINAL, old.combined());
-        assertTrue(old.skipped().stream().allMatch(s -> s.reason().equals("已有相同记录")));
+        assertTrue(old.skipped().stream().anyMatch(s -> s.key().equals("T1") && s.reason().contains("不同")));
+        assertTrue(Merge.apply(first, ORIGINAL, EMPTY, List.of()).skipped().stream()
+                .anyMatch(s -> s.key().equals("T1") && s.reason().contains("不同")));
         var conflicting = Merge.apply(first, withWorker(ORIGINAL, "worker-2"), EMPTY, List.of());
         assertTrue(conflicting.skipped().stream().anyMatch(s -> s.key().equals("T1") && s.reason().contains("不同")));
         assertEquals(first, conflicting.combined());

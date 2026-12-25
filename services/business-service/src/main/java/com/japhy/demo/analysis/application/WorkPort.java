@@ -7,18 +7,19 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 public interface WorkPort {
-    record Lease(String operation, int attempt, boolean fail, String mode) {
+    record Lease(String operation, int attempt, String mode) {
         public boolean live() { return "live".equals(mode); }
     }
-    record Binding(UUID authorization, String grantDigest, String inputDigest, String configDigest, String responseFormat) {}
+    record Binding(String inputDigest, String configDigest, String responseFormat) {
+        public static final String PROMPT_VERSION = "answer-analysis/v5";
+    }
     record Call(String state, Binding binding, LocalDateTime observedAt, AnalysisDraft draft, String model) {}
 
-    void enqueue(String operation, boolean fail, String mode, Binding binding, LocalDateTime observedAt);
-    boolean used(UUID authorization);
+    void enqueue(String operation, String mode, Binding binding, LocalDateTime observedAt);
     List<Invocation> invocations(List<String> attempts);
+    long pending();
     Optional<Lease> claim();
     Call call(String operation);
     void reserve(Lease lease, Duration timeout);

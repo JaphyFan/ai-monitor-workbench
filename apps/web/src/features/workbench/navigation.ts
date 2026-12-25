@@ -13,7 +13,7 @@ export function readScope(search: Params): Scope {
 }
 
 export function taskTarget(search: Params): TaskTarget {
-  if (search.get("panel") === "diff" && search.get("scanId")) return "differences";
+  if (search.get("panel") === "diff") return "differences";
   if (search.get("tab") !== "recovery") return "all";
   const delivery = search.get("delivery");
   return delivery === "near" || delivery === "overdue" ? delivery : "recovery";
@@ -26,7 +26,7 @@ export function href(path: string, scope: Scope, scanId = "", target: TaskTarget
     if (value) params.set(key, value);
   }
   if (path === "/tasks") {
-    if (target === "differences" && scanId) params.set("panel", "diff");
+    if (target === "differences") params.set("panel", "diff");
     if (target === "recovery" || target === "near" || target === "overdue") {
       params.set("tab", "recovery");
       if (target !== "recovery") params.set("delivery", target);

@@ -6,7 +6,6 @@ import com.japhy.demo.workbench.application.WorkbenchService;
 import com.japhy.demo.workbench.application.WorkbenchService.Command;
 import com.japhy.demo.analysis.application.ReplayService;
 import com.japhy.demo.analysis.application.WorkPort;
-import com.japhy.demo.analysis.infrastructure.JobStore;
 import com.japhy.demo.monitoring.Monitoring;
 import java.util.concurrent.Executors;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,28 +41,28 @@ class WorkbenchTest {
     @Autowired JdbcClient db;
     @Autowired WorkPort jobs;
     @Autowired Monitoring monitoring;
+    @Autowired com.japhy.demo.audit.Inspections inspections;
     @Autowired TransactionTemplate transactions;
-    @Autowired JobStore legacyJobs;
     @LocalServerPort int port;
 
     private WorkbenchService.Snapshot state(){return service.read("","","","","");}
-    private Command action(String action,String task,String cap,boolean fail){
+    private Command action(String action,String task,String cap){
         String mode=Set.of("parse","retry","collect").contains(action)?"mock":"none";
-        return new Command(UUID.randomUUID(),action,mode,state().revision(),task,cap,"","","","","",fail);
+        return new Command(UUID.randomUUID(),action,mode,state().revision(),task,cap,"","","","","");
     }
     private int brand(){
         return (int)service.read("B002","","2026-10-10","2026-10-10","").rows().stream().filter(r->r.effective()).count();
     }
-    private void run(String action,String key,String cap,boolean fail) {
-        var command=action(action,key,cap,fail);
+    private void run(String action,String key,String cap) {
+        var command=action(action,key,cap);
         var ack=service.execute(command);
         assertTrue(ack.success());
         assertEquals(ack,service.execute(command));
         assertThrows(IllegalStateException.class,()->service.execute(new Command(command.id(),action,"mock",command.revision(),
-                key,cap,"","","","","",!fail)));
-        if(action.equals("parse") && !fail) {
+                key,cap+"-changed","","","","","")));
+        if(action.equals("parse")) {
             assertThrows(IllegalStateException.class,()->service.execute(new Command(command.id(),action,"live",
-                    command.revision(),key,cap,"","","","","",false)));
+                    command.revision(),key,cap,"","","","","")));
         }
         for(int i=0;i<5 && service.detail(key).row().busy();i++){
             db.sql("update analysis_job set available_at=now() where state='queued'").update();
@@ -72,51 +71,26 @@ class WorkbenchTest {
         assertFalse(service.detail(key).row().busy());
     }
 
-    @Test void upgradePreservesExistingQueue() {
-        String schema="upgrade_"+UUID.randomUUID().toString().replace("-","");
+    @Test void secondMigrationKeepsExistingWorkspace() {
+        String schema="workspace_"+UUID.randomUUID().toString().replace("-","");
         var source=new DriverManagerDataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
-        Flyway.configure().dataSource(source).schemas(schema).defaultSchema(schema).target("1").load().migrate();
-        source.setSchema(schema);
-        var upgrade=JdbcClient.create(source);
-        assertEquals(schema,upgrade.sql("select current_schema()").query(String.class).single());
-        upgrade.sql("""
-            insert into analysis_job(request_key,sample,state,attempt,available_at,draft) values
-            ('waiting','样本一','queued',1,now(),null),
-            ('leased','样本二','running',2,now()+interval '1 hour',null),
-            ('finished','样本三','done',3,now(),'样本三')
-            """).update();
-        String columns="select id,request_key,sample,state,attempt,available_at,draft from analysis_job order by request_key";
-        var before=upgrade.sql(columns).query().listOfRows();
-        assertEquals(3,before.size());
-
         var flyway=Flyway.configure().dataSource(source).schemas(schema).defaultSchema(schema).load();
-        flyway.migrate();
+        assertEquals(1,flyway.migrate().migrationsExecuted);
+        source.setSchema(schema);
+        var workspace=JdbcClient.create(source);
+        assertEquals(schema,workspace.sql("select current_schema()").query(String.class).single());
+        assertEquals("1",flyway.info().current().getVersion().toString());
+        assertEquals(1,workspace.sql("insert into import_batch(id,digest,observed_at) values ('demo','sample',now())").update());
+        assertEquals(0,workspace.sql("select count(*) from report_correction").query(Integer.class).single());
         flyway.validate();
-        assertEquals("8",flyway.info().current().getVersion().toString());
-        assertEquals(before,upgrade.sql(columns).query().listOfRows());
-        assertEquals(3,upgrade.sql("select count(*) from analysis_job where operation is null and not simulate_failure")
-                .query(Integer.class).single());
-        var queue=new JobStore(upgrade);
-        assertEquals(2,queue.pending());
-        var claim=queue.claim().orElseThrow();
-        assertEquals(2,claim.attempt());
-        assertTrue(queue.complete(claim,"样本一"));
-        assertEquals(1,queue.pending());
-
-        assertEquals(1,upgrade.sql("insert into import_batch(id,digest,observed_at) values ('demo','sample',now())").update());
-        assertTrue(upgrade.sql("select generation=1 and receipt is null from import_batch where id='demo'")
+        assertEquals(0,flyway.migrate().migrationsExecuted);
+        assertTrue(workspace.sql("select generation=1 and receipt is null from import_batch where id='demo'")
                 .query(Boolean.class).single());
-        assertEquals(0,upgrade.sql("""
-            select count(*) from expected_task t
-            join task_attempt a using (task_key)
-            join collection_record c using (task_key)
-            join analysis_result r on r.task_key=t.task_key and r.capture_id=c.id
-            """).query(Integer.class).single());
     }
 
     private void verifyEmptyInspection(Command command) {
         var receipt=service.execute(command);
-        assertEquals(new WorkbenchService.Receipt(true,"当前范围暂无可巡检数据",""),receipt);
+        assertEquals(new WorkbenchService.Receipt(true,"当前时点暂无可巡检数据",""),receipt);
         assertEquals(receipt,service.execute(command));
         assertEquals(receipt,service.operation(command.id()));
         assertFalse(db.sql("select exists(select 1 from audit_run where id=?)")
@@ -124,17 +98,26 @@ class WorkbenchTest {
     }
 
     private void verifyEmptyWorkspace() {
-        assertThrows(IllegalArgumentException.class,()->service.execute(action("reset","","",false)));
-        verifyEmptyInspection(action("inspect","","",false));
+        var empty=state();
+        assertEquals("",empty.at());
+        assertTrue(empty.moments().isEmpty() && empty.dates().isEmpty());
+        assertTrue(empty.sources().isEmpty() && empty.assets().isEmpty() && empty.intents().isEmpty());
+        assertEquals(0,empty.planned()+empty.attempts()+empty.captures()+empty.analyses()+empty.reports()+empty.fixtures());
+        assertThrows(IllegalArgumentException.class,()->service.execute(action("check","","")));
+        assertTrue(service.read("","","2031-01-01","","").rows().isEmpty());
+        assertTrue(service.read("","","","2000-01-01","").rows().isEmpty());
+        assertThrows(IllegalArgumentException.class,()->service.execute(action("reset","","")));
+        verifyEmptyInspection(action("inspect","",""));
         transactions.executeWithoutResult(tx->{
             tx.setRollbackOnly();
             db.sql("update import_batch set loaded=true where id='offline-v1'").update();
             assertFalse(state().hasData());
-            verifyEmptyInspection(action("inspect","","",false));
+            verifyEmptyInspection(action("inspect","",""));
         });
         transactions.executeWithoutResult(tx->{
             tx.setRollbackOnly();
-            service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-12T12:00","","","","",false));
+            assertThrows(IllegalArgumentException.class,()->service.execute(new Command(UUID.randomUUID(),
+                    "time","none",state().revision(),"","","2026-10-12T12:00","","","","")));
             assertFalse(state().hasData());
         });
         transactions.executeWithoutResult(tx->{
@@ -153,17 +136,18 @@ class WorkbenchTest {
                                             reported_completed,reported_mention_rate)
                 values('offline-v1','B002','ChatGPT','2026-10-10','2026-10-15 12:00',1,0,null)
                 """).update();
+            service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-12T09:00","","","",""));
             var independent=state();
             assertFalse(independent.hasData());
             assertEquals(0,independent.planned());
             assertEquals(1,independent.reports());
             assertEquals(1,independent.assets().size());
             assertEquals("独立品牌",independent.assets().getFirst().asset_name());
-            verifyEmptyInspection(action("inspect","","",false));
-            service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-15T12:00","","","","",false));
+            verifyEmptyInspection(action("inspect","",""));
+            service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-15T12:00","","","",""));
             assertTrue(state().hasData());
             assertTrue(state().rows().isEmpty());
-            String scanId=service.execute(action("inspect","","",false)).scanId();
+            String scanId=service.execute(action("inspect","","")).scanId();
             var scan=service.read("","","","",scanId).scan();
             assertEquals(0,scan.total());
             assertEquals(1,scan.checked());
@@ -183,6 +167,12 @@ class WorkbenchTest {
         }
         var attempt=(ObjectNode)root.get("task_attempts").get(0);
         var fixture=(ObjectNode)root.get("recovery_fixtures").get(0);
+        for (String key : List.of("attempt_code","action","before_state","after_state","capture_id","result_version")) {
+            attempt.putNull(key);
+            assertTrue(service.preview(new WorkbenchService.FileRequest(root.toString(),false))
+                    .error().contains(key));
+            attempt.remove(key);
+        }
         attempt.put("retry_count",-1);
         assertTrue(service.preview(new WorkbenchService.FileRequest(root.toString(),false))
                 .error().contains("retry_count"));
@@ -272,20 +262,119 @@ class WorkbenchTest {
         });
     }
 
+    private Command clock(String at) {
+        return new Command(UUID.randomUUID(),"time","none",state().revision(),"","",at,"","","","");
+    }
+
+    private void verifySchedule() {
+        assertFalse(state().busy());
+        assertNull(state().scan());
+        String key="B001|ChatGPT|2026-10-10";
+        service.execute(clock("2026-10-10T12:00"));
+        assertEquals(0,worker.pending());
+        var jump=clock("2026-10-15T09:00");
+        var receipt=service.execute(jump);
+        assertEquals(receipt,service.execute(jump));
+        assertEquals(118,worker.pending());
+        assertTrue(service.detail(key).row().busy());
+        assertEquals("",service.detail(key).row().problem());
+        assertNull(state().scan());
+        assertThrows(IllegalStateException.class,()->service.execute(clock("2026-10-15T12:00")));
+        for(int i=0;i<118*3;i++){
+            db.sql("update analysis_job set available_at=now() where state='queued'").update();
+            worker.poll();
+        }
+        assertEquals(0,worker.pending());
+        var detail=service.taskDetail(key);
+        assertEquals("mock",detail.invocations().getLast().mode());
+        assertEquals("2026-10-11T04:00",detail.row().first());
+        assertEquals(detail.row().first(),detail.attempts().getLast().finished_at().toString());
+        assertFalse(detail.row().past());
+        assertEquals(118,state().rows().stream().filter(r->r.effective()).count());
+        var scan=state().scan();
+        assertEquals(26,scan.missing());
+        assertEquals(5,scan.differences().size());
+        var brandView=service.read("B001","","","","");
+        assertEquals(brandView.rows().size(),brandView.scan().total());
+        assertTrue(brandView.scan().checked()>0);
+        assertTrue(brandView.scan().differences().stream().allMatch(d->d.brand().equals("B001")));
+        assertNull(service.read("","","","",UUID.randomUUID().toString()).scan());
+        service.execute(clock("2026-10-12T09:00"));
+        assertEquals("2026-10-12T09:00",state().scan().time());
+        assertEquals(108,state().scan().total());
+        service.execute(clock("2026-10-11T12:00"));
+        var early=state().scan();
+        assertEquals("2026-10-11T12:00",early.time());
+        assertEquals(72,early.total());
+        assertEquals(0,early.checked());
+        assertTrue(early.issues().stream().anyMatch(issue->issue.problem().equals("采集失败")));
+        assertFalse(early.issues().stream().anyMatch(issue->issue.problem().equals("任务缺失")));
+        service.execute(clock("2026-10-10T12:00"));
+        assertTrue(service.detail(key).row().readOnly());
+        service.execute(clock("2026-10-11T04:00"));
+        assertEquals(0,worker.pending());
+        assertTrue(service.detail(key).row().effective());
+        assertNull(state().scan());
+        service.execute(clock("2026-10-11T12:00"));
+        assertEquals(early,state().scan());
+        service.execute(clock("2026-10-15T09:00"));
+        assertEquals(scan,state().scan());
+        assertEquals(8,db.sql("select count(*) from audit_run").query(Integer.class).single());
+        String manual=service.execute(action("inspect","","")).scanId();
+        assertEquals(scan,service.read("","","","",manual).scan());
+        var runs=service.executions("");
+        assertEquals(9,runs.size());
+        assertEquals(manual,runs.getFirst().id().toString());
+        assertTrue(runs.getFirst().manual());
+        assertFalse(runs.get(1).manual());
+        assertEquals(2,runs.stream().filter(r->r.time().equals(scan.time())).count());
+        assertTrue(runs.stream().allMatch(r->r.scan()==null));
+        assertEquals(scan,service.executions(manual).getFirst().scan());
+        assertEquals(early,service.executions(runs.getLast().id().toString()).getFirst().scan());
+        assertThrows(NoSuchElementException.class,()->service.executions(UUID.randomUUID().toString()));
+        service.execute(clock(early.time()));
+        var replay=service.execute(action("inspect","","")).scanId();
+        assertEquals(replay,service.executions("").getFirst().id().toString());
+    }
+
     @Test void flow() throws Exception {
         assertFalse(state().hasData());
         verifyEmptyWorkspace();
         var raw=new org.springframework.core.io.ClassPathResource("offline/seed_all.json")
                 .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         verifyImportValidation(raw);
-        var load=action("import","","",false);
+        transactions.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            var input=new JsonMapper().readTree(raw);
+            ((ObjectNode)input.get("metric_snapshots").get(0)).put("generated_at","2030-06-01T11:30");
+            var file=input.toString();
+            var preview=service.preview(new WorkbenchService.FileRequest(file,false));
+            assertEquals("",preview.error());
+            assertTrue(service.confirm(new WorkbenchService.Confirmation(file,false,preview.digest(),
+                    action("import","",""))).success());
+            assertEquals("2026-10-15T09:00",state().at());
+            assertTrue(state().moments().contains(java.time.LocalDateTime.parse("2030-06-01T11:30")));
+        });
+        var load=action("import","","");
         var preview=service.preview(new WorkbenchService.FileRequest("",true));
         assertEquals(144,preview.planned());
+        assertEquals(preview,service.preview(new WorkbenchService.FileRequest(raw,false)));
+        assertTrue(state().assets().isEmpty() && state().dates().isEmpty());
         assertFalse(state().hasData());
         var confirmation=new WorkbenchService.Confirmation("",true,preview.digest(),load);
         assertTrue(service.confirm(confirmation).success());
         assertTrue(service.confirm(confirmation).success());
+        assertEquals("2026-10-15T09:00",state().at());
         verifyModeContract(confirmation);
+        for (var invalid : List.of(
+                "update expected_task set batch='00000000-0000-4000-8000-000000000002'",
+                "update asset set brand_id='missing' where id='P004'",
+                "update expected_task set intent_id='I001' where asset_id='P004'",
+                "update task_attempt set state='unknown' where generation=0",
+                "update task_attempt set capture_id='CAP-0017-01', capture_generation=1 where generation=0")) {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> db.sql(invalid).update(), invalid);
+        }
         assertTrue(state().hasData());
         assertTrue(db.sql("""
             select command_action='import' and revision=? and import_revision=revision+1
@@ -295,17 +384,51 @@ class WorkbenchTest {
         verifyImportedFields(raw);
         transactions.executeWithoutResult(tx->{
             tx.setRollbackOnly();
+            service.execute(clock("2026-10-10T12:00"));
+            assertEquals(0,worker.pending());
+            service.execute(clock("2026-10-11T04:00"));
+            assertEquals(30,worker.pending());
+            var detail=service.detail("B001|ChatGPT|2026-10-10");
+            assertTrue(detail.row().busy());
+            assertEquals("2026-10-11T04:00",detail.attempts().getLast().queued_at().toString());
+            assertNull(state().scan());
+        });
+        transactions.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            verifySchedule();
+        });
+        transactions.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            service.execute(clock("2026-10-10T12:00"));
+            service.execute(clock("2026-10-11T12:00"));
+            db.sql("update analysis_job set attempt=8,available_at=now() where state='queued'").update();
+            for(int i=0;i<30;i++) worker.poll();
+            assertEquals(0,worker.pending());
+            var row=service.detail("B001|ChatGPT|2026-10-10").row();
+            assertEquals("分析失败",row.problem());
+            assertEquals("parse",row.action());
+            service.execute(clock("2026-10-10T12:00"));
+            service.execute(clock("2026-10-11T12:00"));
+            assertEquals(0,worker.pending());
+            assertTrue(state().scan().issues().stream()
+                    .anyMatch(issue->issue.key().equals(row.key()) && issue.problem().equals("分析失败")));
+        });
+        transactions.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
             db.sql("update import_batch set loaded=false,generation=2 where id='offline-v1'").update();
             assertTrue(state().hasData());
             assertEquals(144,state().rows().size());
             assertEquals("P001|ChatGPT|2026-10-10",service.detail("P001|ChatGPT|2026-10-10").row().key());
-            String scanId=service.execute(action("inspect","","",false)).scanId();
+            String scanId=service.execute(action("inspect","","")).scanId();
             assertEquals(144,service.read("","","","",scanId).scan().total());
             long revision=state().revision();
-            service.confirm(new WorkbenchService.Confirmation("",true,preview.digest(),action("import","","",false)));
+            service.confirm(new WorkbenchService.Confirmation("",true,preview.digest(),action("import","","")));
             assertEquals(revision,state().revision());
         });
-        verifyEmptyInspection(new Command(UUID.randomUUID(),"inspect","none",state().revision(),"","","","","","2026-10-20","2026-10-20",false));
+        var outside=new Command(UUID.randomUUID(),"inspect","none",state().revision(),"","","","","","2026-10-20","2026-10-20");
+        var fullId=service.execute(outside).scanId();
+        assertEquals(144,service.read("","","","",fullId).scan().total());
+        assertEquals(0,service.read("","","2026-10-20","2026-10-20","").scan().total());
         var rows=state().rows();
         var missing=rows.stream().filter(r->r.action().equals("collect")).findFirst().orElseThrow();
         var data=monitoring.history(missing.key());
@@ -329,33 +452,53 @@ class WorkbenchTest {
         assertEquals(36,service.read("","","2026-10-11","2026-10-11","").rows().size());
         assertEquals(36,service.read("","","2026-10-13","","").rows().size());
         assertEquals(36,service.read("","","","2026-10-10","").rows().size());
-        var range=new Command(UUID.randomUUID(),"inspect","none",state().revision(),"","","","","","2026-10-11","2026-10-12",false);
+        assertTrue(service.read("","","2026-10-14","","").rows().isEmpty());
+        assertTrue(service.read("","","","2026-10-09","").rows().isEmpty());
+        assertTrue(service.read("","","2026-09-01","2026-09-30","").rows().isEmpty());
+        assertEquals(144,service.read("","","2026-09-01","2026-11-01","").rows().size());
+        var range=new Command(UUID.randomUUID(),"inspect","none",state().revision(),"","","","","","2026-10-11","2026-10-12");
         var rangeId=service.execute(range).scanId();
         var summary=service.read("","","2026-10-11","2026-10-12",rangeId).scan();
         assertEquals(72,summary.total());
         assertEquals(18,summary.checked());
-        assertNull(service.read("","","2026-10-10","2026-10-12",rangeId).scan());
+        // A pre-existing partial scan can still be opened by its original link, never as the latest full scan.
+        var partial=UUID.randomUUID();
+        var days=new com.japhy.demo.audit.Review.Scope("","",java.time.LocalDate.parse(range.from()),
+                java.time.LocalDate.parse(range.to()));
+        inspections.record(partial,monitoring.batch(false),days,summary);
+        assertEquals(summary,service.read("","",range.from(),range.to(),partial.toString()).scan());
+        assertNull(service.read("","","","",partial.toString()).scan());
+        assertEquals(144,state().scan().total());
+        assertEquals(108,service.read("","","2026-10-10","2026-10-12",rangeId).scan().total());
+        assertEquals(144,state().scan().total());
+        var product=service.read("P004","ChatGPT","2026-10-10","2026-10-10","").scan();
+        assertEquals(1,product.total());
+        assertEquals(0,product.checked());
+        assertEquals(1,product.missing());
+        assertEquals("P004|ChatGPT|2026-10-10",product.issues().getFirst().key());
         assertThrows(IllegalArgumentException.class,()->service.read("","","2026-10-12","2026-10-11",""));
         assertEquals(0,service.detail("P001|ChatGPT|2026-10-10").row().attempts());
         assertEquals(2,service.detail("P007|ChatGPT|2026-10-10").row().version());
-        String scan=service.execute(action("inspect","","",false)).scanId();
+        String scan=service.execute(action("inspect","","")).scanId();
         var report=service.read("","","","",scan).scan();
         assertEquals(44,report.missing());
         verifyLateImport(report);
-        verifyLegacyScan(scan);
+        verifyCorrections(report);
+        assertEquals(report,service.read("","","","",scan).scan());
         assertEquals(5,report.differences().size());
         assertEquals(8,report.duplicates());
         assertEquals(4,report.evidence());
         assertEquals(2,report.citations());
         assertEquals(7,brand());
-        assertThrows(NoSuchElementException.class,()->service.execute(action("parse","B002|Gemini|2026-10-10","CAP-0018-01",false)));
-        run("parse","B002|Gemini|2026-10-10","CAP-0017-01",false);
+        assertThrows(NoSuchElementException.class,()->service.execute(action("parse","B002|Gemini|2026-10-10","CAP-0018-01")));
+        run("parse","B002|Gemini|2026-10-10","CAP-0017-01");
         var recovered=service.taskDetail("B002|Gemini|2026-10-10");
+        assertEquals("ATT-0017-02",recovered.attempts().getLast().attempt_code());
         assertEquals(1,recovered.invocations().size());
         assertEquals("mock",recovered.invocations().getFirst().mode());
         assertEquals(recovered.attempts().getLast().attempt_id(),recovered.invocations().getFirst().attemptId());
         assertEquals(8,brand());
-        run("collect","P004|ChatGPT|2026-10-10","",false);
+        run("collect","P004|ChatGPT|2026-10-10","");
         assertEquals(9,brand());
         var afterRecovery=service.read("","","","",scan);
         assertEquals(42,afterRecovery.rows().stream().filter(r->!r.problem().isEmpty()).count());
@@ -363,24 +506,31 @@ class WorkbenchTest {
         assertEquals(44,report.issues().stream().filter(issue->!issue.problem().isEmpty()).count());
         assertTrue(report.issues().stream().anyMatch(issue->issue.key().equals("P004|ChatGPT|2026-10-10")
                 && issue.problem().equals("采集失败") && issue.attemptIds().equals(List.of("ATT-0006-01"))));
-        var currentScan=service.execute(action("inspect","","",false)).scanId();
+        assertEquals(product,service.read("P004","ChatGPT","2026-10-10","2026-10-10","").scan());
+        var currentScan=service.execute(action("inspect","","")).scanId();
         assertEquals(42,service.read("","","","",currentScan).scan().missing());
+        assertEquals(42,state().scan().missing());
+        assertEquals(0,service.read("P004","ChatGPT","2026-10-10","2026-10-10","").scan().missing());
+        assertEquals(product,service.read("P004","ChatGPT","2026-10-10","2026-10-10",scan).scan());
         assertEquals(5,service.read("","","","",scan).scan().differences().size());
         String key="P004|Gemini|2026-10-10";
-        run("parse",key,"CAP-0018-01",true);
+        service.execute(action("parse",key,"CAP-0018-01"));
+        db.sql("update analysis_job set attempt=8,available_at=now() where state='queued'").update();
+        worker.poll();
+        assertFalse(service.detail(key).row().busy());
         assertEquals(1,service.detail(key).row().version());
         verifyConcurrentLease(key);
         assertEquals(2,service.detail(key).row().version());
         assertEquals(9,brand());
-        run("retry","P006|ChatGPT|2026-10-10","",false);
+        run("retry","P006|ChatGPT|2026-10-10","");
         assertEquals(10,brand());
-        service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-12T12:00","","","","",false));
+        service.execute(new Command(UUID.randomUUID(),"time","none",state().revision(),"","","2026-10-12T12:00","","","",""));
         assertEquals(7,brand());
         assertTrue(service.detail(key).row().readOnly());
         assertEquals(1,service.detail(key).row().version());
         assertTrue(service.taskDetail(key).invocations().isEmpty());
         assertEquals(28,service.read("","","2026-10-11","2026-10-11","").rows().stream().filter(r->r.effective()).count());
-        assertThrows(IllegalStateException.class,()->service.execute(action("parse",key,"CAP-0018-01",false)));
+        assertThrows(IllegalStateException.class,()->service.execute(action("parse",key,"CAP-0018-01")));
         var client=HttpClient.newHttpClient();
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/workbench"))
                 .timeout(Duration.ofSeconds(5));
@@ -394,27 +544,9 @@ class WorkbenchTest {
         assertFalse(snapshot.has("loaded"));
         assertEquals(403,client.send(request.header("Origin","https://invalid.example").build(),HttpResponse.BodyHandlers.ofString()).statusCode());
         verifyPost(client);
-        assertThrows(IllegalArgumentException.class,()->service.execute(action("reset","","",false)));
+        assertThrows(IllegalArgumentException.class,()->service.execute(action("reset","","")));
         assertTrue(state().hasData());
         verifyMerge(raw);
-    }
-
-    private void verifyLegacyScan(String scan) throws Exception {
-        // A V5 observation has its original summary but no list of affected tasks.
-        var legacy=UUID.randomUUID();
-        db.sql("""
-            insert into audit_run(id,batch,generation,legacy_scope,observed_at,revision,state,summary)
-            select ?,batch,generation,summary->>'scope',observed_at,revision,state,summary from audit_run where id=?
-            """).params(legacy,UUID.fromString(scan)).update();
-        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/workbench?scanId="+legacy))
-                .header("X-Local-Client","workbench").build();
-        var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());
-        assertEquals(200,response.statusCode());
-        var summary=new JsonMapper().readTree(response.body()).get("data").get("scan");
-        assertEquals(44,summary.get("missing").asInt());
-        assertEquals(5,summary.get("differences").size());
-        assertTrue(summary.get("issues").isNull());
-        assertNull(service.read("B002","","","",legacy.toString()).scan());
     }
 
     private void verifyLateImport(com.japhy.demo.audit.Review.Scan original) {
@@ -433,29 +565,43 @@ class WorkbenchTest {
             long large=Integer.MAX_VALUE-1L;
             var next=new Result("late-analysis",key,cap.capture_id(),"seed_mock",false,false,List.of(),
                     cap.raw_answer().substring(0,4),"更晚导入的有效分析",List.of(),cap.captured_at().plusMinutes(10),large);
-            var attempt=new Attempt("late-attempt",key,large,"completed",cap.captured_at(),next.analyzed_at(),"",
-                    null,null,null,null,null);
             var input=new Input(d.connectors().stream().filter(c->c.platform().equals(task.platform())).toList(),
                     List.of(product,brand,d.assets().stream().filter(a->a.asset_id().equals(task.asset_id())).findFirst().orElseThrow()),
                     List.of(intent,d.intents().stream().filter(i->i.asset_id().equals(brand.asset_id())).findFirst().orElseThrow(),
                             d.intents().stream().filter(i->i.asset_id().equals(task.asset_id())).findFirst().orElseThrow()),
                     List.of(late,task,d.expected_tasks().stream().filter(t->t.task_key().equals("B003|ChatGPT|2026-10-10"))
-                            .findFirst().orElseThrow()),List.of(attempt),List.of(cap),List.of(next),List.of(),List.of());
-            var file=new JsonMapper().writeValueAsString(input);
+                            .findFirst().orElseThrow()),List.of(),List.of(cap),List.of(next),List.of(),List.of());
+            // Restore source fields omitted by the public DTOs so duplicate parents match the import.
+            var json=new JsonMapper();
+            var payload=json.readTree(json.writeValueAsString(input));
+            ((tools.jackson.databind.node.ArrayNode)payload.get("task_attempts")).add(json.valueToTree(Map.of(
+                    "attempt_id","late-attempt","task_key",key,"attempt_no",large,"state","completed",
+                    "queued_at",cap.captured_at(),"finished_at",next.analyzed_at(),"error_code","")));
+            Map.of("connectors","connector_id","assets","asset_id","intents","intent_id",
+                    "expected_tasks","task_key","collection_records","capture_id").forEach((section,id)->{
+                for(var row:payload.get(section)) {
+                    d.meta(section,row.get(id).asString()).forEach((k,v)->((ObjectNode)row).set(k,json.valueToTree(v)));
+                }
+            });
+            var file=payload.toString();
             var preview=service.preview(new WorkbenchService.FileRequest(file,false));
             assertEquals("",preview.error());
             assertEquals(5,preview.added());
-            var command=action("import","","",false);
+            var command=action("import","","");
             assertTrue(service.confirm(new WorkbenchService.Confirmation(file,false,preview.digest(),command)).success());
+            assertEquals(original,state().scan());
             assertEquals(large,service.detail(key).row().version());
-            var id=service.execute(action("inspect","","",false)).scanId();
+            var id=service.execute(action("inspect","","")).scanId();
             var updated=service.read("","","","",id).scan();
             assertEquals(145,updated.total());
+            assertEquals(145L,db.sql("select task_no from expected_task where task_key=?")
+                    .param(late.task_key()).query(Long.class).single());
             assertEquals(original.differences(),updated.differences());
-            run("parse",key,cap.capture_id(),false);
-            run("parse",key,cap.capture_id(),false);
+            run("parse",key,cap.capture_id());
+            run("parse",key,cap.capture_id());
             assertEquals(large+2,service.detail(key).row().version());
             assertEquals(large+2,service.detail(key).attempts().getLast().attempt_no());
+            assertEquals("ATT-0010-"+(large+2),service.detail(key).attempts().getLast().attempt_code());
             assertFalse(state().busy());
         });
     }
@@ -468,7 +614,7 @@ class WorkbenchTest {
         assertEquals(0,duplicate.added());
         assertEquals(619,duplicate.skipped().size());
         assertTrue(duplicate.skipped().stream().allMatch(row -> row.reason().equals("已有相同记录")));
-        var noChange=action("import","","",false);
+        var noChange=action("import","","");
         assertTrue(service.confirm(new WorkbenchService.Confirmation(raw,false,duplicate.digest(),noChange)).success());
         assertEquals(revision,state().revision());
         assertTrue(db.sql("""
@@ -480,7 +626,7 @@ class WorkbenchTest {
                 from analysis_result where generation>0
                 """).query(Boolean.class).single());
         assertTrue(db.sql("""
-                select bool_and(sample is null and finished_at is not null)
+                select bool_and(sample is null and finished_at is not null and request_key='operation:' || operation)
                   from analysis_job where operation is not null
                 """).query(Boolean.class).single());
         var root=json.readTree(raw);
@@ -510,7 +656,7 @@ class WorkbenchTest {
         assertEquals(1,preview.added());
         assertEquals(revision,state().revision());
         assertTrue(preview.skipped().stream().anyMatch(i->i.key().equals("CAP-0001-01") && i.reason().contains("不同")));
-        var command=action("import","","",false);
+        var command=action("import","","");
         var confirm=new WorkbenchService.Confirmation(file,false,preview.digest(),command);
         assertThrows(IllegalArgumentException.class,()->service.confirm(
                 new WorkbenchService.Confirmation(raw,false,preview.digest(),command)));
@@ -519,13 +665,13 @@ class WorkbenchTest {
         assertEquals(107,state().analyses());
         assertEquals("证据不符",db.sql("select problem from analysis_result where id='new-analysis'").query(String.class).single());
         assertThrows(IllegalStateException.class,()->service.confirm(new WorkbenchService.Confirmation(file,false,
-            preview.digest(),new Command(UUID.randomUUID(),"import","none",revision,"","","","","","","",false))));
+            preview.digest(),new Command(UUID.randomUUID(),"import","none",revision,"","","","","","",""))));
         assertFalse(service.preview(new WorkbenchService.FileRequest("{}",false)).error().isEmpty());
         assertThrows(IllegalArgumentException.class,()->service.execute(command));
     }
 
     private void verifyConcurrentLease(String key) throws Exception {
-        var command=action("parse",key,"CAP-0018-01",false);
+        var command=action("parse",key,"CAP-0018-01");
         try (var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->service.execute(command));
             var b=pool.submit(()->service.execute(command));
@@ -535,7 +681,7 @@ class WorkbenchTest {
         assertThrows(IllegalStateException.class,()->monitoring.changeClock(monitoring.batch(false).at()));
         var lease=jobs.claim().orElseThrow();
         UUID job=db.sql("select id from analysis_job where operation=?").param(lease.operation()).query(UUID.class).single();
-        assertFalse(legacyJobs.cancel(job));
+        assertEquals(1,worker.pending());
         db.sql("update analysis_job set available_at=now() where id=?").param(job).update();
         var renewed=jobs.claim().orElseThrow();
         assertThrows(IllegalStateException.class,()->transactions.executeWithoutResult(tx->{
@@ -547,6 +693,56 @@ class WorkbenchTest {
         for(int i=0;i<3;i++) {
             db.sql("update analysis_job set available_at=now() where id=?").param(job).update();
             worker.poll();
+        }
+    }
+
+    private void verifyCorrections(com.japhy.demo.audit.Review.Scan scan) throws Exception {
+        var json=new JsonMapper();
+        try (var client=HttpClient.newHttpClient()) {
+            var request=json.createObjectNode().put("action","detail").put("preview","");
+            var key=request.putObject("key");
+            for (var diff:scan.differences()) {
+                key.put("brand",diff.brand()).put("platform",diff.platform()).put("day",diff.day()).put("at",diff.at());
+                var response=post(client,"reports",request.toString());
+                assertEquals(200,response.statusCode(),response.body());
+                var detail=json.readTree(response.body()).get("data");
+                assertEquals(json.valueToTree(diff),detail.get("difference"));
+                assertEquals("",detail.get("preview").asString());
+                assertEquals(0,detail.get("history").size());
+                assertTrue(detail.get("entries").size()>=diff.actualExpected());
+            }
+            var diff=scan.differences().getFirst();
+            key.put("brand",diff.brand()).put("platform",diff.platform()).put("day",diff.day()).put("at","2099-01-01T00:00");
+            assertEquals(404,post(client,"reports",request.toString()).statusCode());
+            key.put("at",diff.at());
+            request.put("action","recalculate");
+            var preview=json.readTree(post(client,"reports",request.toString()).body()).get("data");
+            assertEquals(6,preview.get("entries").size());
+            var token=preview.get("preview").asString();
+            assertEquals(64,token.length());
+            request.put("action","confirm").put("preview",token).put("reason","伪造依据");
+            assertEquals(400,post(client,"reports",request.toString()).statusCode());
+            request.remove("reason");
+            request.put("preview","0".repeat(64));
+            assertEquals(409,post(client,"reports",request.toString()).statusCode());
+            assertEquals(0,db.sql("select count(*) from report_correction").query(Integer.class).single());
+            request.put("preview",token);
+            var body=request.toString();
+            try (var pool=Executors.newFixedThreadPool(2)) {
+                var other=pool.submit(()->post(client,"reports",body));
+                var response=post(client,"reports",body);
+                assertEquals(200,response.statusCode(),response.body());
+                var saved=json.readTree(response.body()).get("data");
+                assertEquals(saved,json.readTree(other.get().body()).get("data"));
+                assertEquals(1,saved.get("history").size());
+                assertEquals(json.valueToTree(diff),saved.get("history").get(0).get("difference"));
+                assertEquals("按快照生成时的有效明细重新计算",saved.get("history").get(0).get("reason").asString());
+            }
+            request.put("preview","0".repeat(64));
+            assertEquals(409,post(client,"reports",request.toString()).statusCode());
+            request.put("action","detail").put("preview","");
+            assertEquals(1,json.readTree(post(client,"reports",request.toString()).body()).at("/data/history").size());
+            assertEquals(6,db.sql("select jsonb_array_length(evidence) from report_correction").query(Integer.class).single());
         }
     }
 
@@ -564,7 +760,7 @@ class WorkbenchTest {
         var json=new JsonMapper();
         String key="B002|Gemini|2026-10-10", capture="CAP-0017-01";
         var before=service.detail(key);
-        var command=action("parse",key,capture,false);
+        var command=action("parse",key,capture);
         try(var client=HttpClient.newHttpClient()) {
             var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+
                     "/api/v1/workbench/detail?task="+URLEncoder.encode(key,java.nio.charset.StandardCharsets.UTF_8)))
@@ -572,6 +768,7 @@ class WorkbenchTest {
             var response=client.send(request,HttpResponse.BodyHandlers.ofString());
             assertEquals(200,response.statusCode());
             var data=json.readTree(response.body()).get("data");
+            assertEquals("ATT-0017-01",data.get("attempts").get(0).get("attempt_code").asString());
             assertEquals(before.captures().size(),data.get("liveOptions").size());
             var option=data.get("liveOptions").get(0);
             assertEquals(capture,option.get("captureId").asString());
@@ -590,6 +787,8 @@ class WorkbenchTest {
             body.put("analysisMode","live").put("fail",true);
             assertEquals(400,post(client,"commands",body.toString()).statusCode());
             body.put("fail",false);
+            assertEquals(400,post(client,"commands",body.toString()).statusCode());
+            body.remove("fail");
             for(String action:List.of("check","time","inspect","collect","retry")){
                 body.put("action",action);
                 assertEquals(400,post(client,"commands",body.toString()).statusCode());
@@ -608,6 +807,11 @@ class WorkbenchTest {
             var upload=json.readTree(json.writeValueAsString(confirmation));
             var nested=(ObjectNode)upload.get("command");
             assertEquals(200,post(client,"imports/confirm",upload.toString()).statusCode());
+            for(boolean retired:List.of(false,true)) {
+                nested.put("fail",retired);
+                assertEquals(400,post(client,"imports/confirm",upload.toString()).statusCode());
+            }
+            nested.remove("fail");
             nested.remove("analysisMode");
             assertEquals(400,post(client,"imports/confirm",upload.toString()).statusCode());
             nested.put("analysisMode","mock");
@@ -616,7 +820,8 @@ class WorkbenchTest {
     }
 
     private void verifyPost(HttpClient client) throws Exception {
-        var command=action("check","","",false);
+        var command=action("inspect","","");
+        assertEquals(400,post(client,"commands",new JsonMapper().writeValueAsString(action("check","",""))).statusCode());
         String json=new JsonMapper().writeValueAsString(command);
         var req=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/workbench/commands"))
                 .header("Content-Type","application/json").header("X-Local-Client","workbench")
@@ -633,7 +838,7 @@ class WorkbenchTest {
                 assertEquals(new JsonMapper().readTree(good.body()),new JsonMapper().readTree(ack.body()));
             } else assertEquals(id.length()==36?404:400,ack.statusCode());
         }
-        for(String body:List.of("{","{}","null",json.replace("false","1"),
+        for(String body:List.of("{","{}","null",json.replace("\"inspect\"","1"),
                 json.replaceFirst("\\{","{\"unexpected\":\"private-value\","))) {
             var bad=client.send(req.POST(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());
             assertEquals(400,bad.statusCode(),body);

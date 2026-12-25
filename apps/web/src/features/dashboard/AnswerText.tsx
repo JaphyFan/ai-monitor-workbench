@@ -1,4 +1,6 @@
+import { AnalysisEvidence, modeName } from "@/features/workbench/AnalysisEvidence";
 import type { Row } from "@/features/workbench/model";
+import { generalNotice, MarkedAnswer, RiskNotice } from "@/features/workbench/RiskNotice";
 import { resolveVersion, useTaskDetail } from "@/features/workbench/useTaskDetail";
 import { useWorkbench } from "@/features/workbench/WorkbenchProvider";
 import { Button } from "@/shared/ui/Controls";
@@ -35,31 +37,22 @@ export function AnswerText({ row, excerpt = false }: { row: Row; excerpt?: boole
     );
   }
   const raw = capture.raw_answer;
-  const evidence = result.evidence_text;
-  const at = evidence ? raw.indexOf(evidence) : -1;
+  const notice = excerpt ? "" : generalNotice(result, raw);
   return (
     <div className="answerText">
       {!excerpt && <h3>{capture.question}</h3>}
+      {!excerpt && <RiskNotice result={result} notice={notice} />}
       <p>
-        {excerpt || at < 0 ? (
-          raw
-        ) : (
-          <>
-            {raw.slice(0, at)}
-            <mark>{evidence}</mark>
-            {raw.slice(at + evidence.length)}
-          </>
-        )}
+        {excerpt ? raw : <MarkedAnswer raw={raw} evidence={result.evidence_text} notice={notice} />}
       </p>
       <small>
-        采集编号　{capture.capture_id} · 生效版本 V{row.version}
+        采集编号　{capture.capture_id} · 生效版本 V{row.version} · {modeName[result.model_mode]}
       </small>
       {!excerpt && (
         <>
           <h3>原文证据</h3>
-          <p>{evidence}</p>
-          <h3>分析引用</h3>
-          <p>{result.citation_urls.join("\n") || "无引用"}</p>
+          <p>{result.evidence_text}</p>
+          <AnalysisEvidence result={result} capture={capture} />
         </>
       )}
     </div>

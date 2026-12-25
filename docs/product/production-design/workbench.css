@@ -74,10 +74,7 @@
 .rate b { min-width:58px }
 .track { height:10px;flex:1;background:var(--canvas);position:relative;border-radius:2px }
 .track i { display:block;background:var(--plot);height:100%;border-radius:2px }
-.track s,.guide i { border-left:1px dashed var(--ink);height:18px }
-.track s { position:absolute;top:-4px }
 .guide { justify-content:flex-end;margin-top:10px;gap:6px }
-.guide i { height:12px }
 .ledger,.inspect { margin-top:20px }
 .listHead { padding:0 22px;min-height:70px;gap:28px }
 .tabs { gap:24px;align-self:stretch }

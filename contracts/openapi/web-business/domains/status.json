@@ -50,7 +50,8 @@
       "mode",
       "requestId",
       "liveState",
-      "liveModel"
+      "liveModel",
+      "liveIssue"
     ],
     "properties": {
       "pending": {
@@ -71,14 +72,18 @@
         "enum": [
           "disabled",
           "unconfigured",
-          "configured",
-          "exhausted"
+          "configured"
         ],
-        "description": "Local configuration and quota only. The selected capture requires a separate authorization check."
+        "description": "Local Live configuration state. Availability for a selected capture is checked separately."
       },
       "liveModel": {
         "type": "string",
         "nullable": true
+      },
+      "liveIssue": {
+        "type": "string",
+        "nullable": true,
+        "description": "Safe Chinese configuration guidance for display, without secrets, raw errors or configuration values."
       }
     },
     "additionalProperties": false

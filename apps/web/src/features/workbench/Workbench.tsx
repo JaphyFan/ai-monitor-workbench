@@ -6,13 +6,14 @@ import {
   IconHelpCircleStroked,
   IconRefresh,
   IconScan,
-  IconUpload,
 } from "@douyinfe/semi-icons";
 import Layout from "@douyinfe/semi-ui/lib/es/layout";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, Select } from "@/shared/ui/Controls";
 import { Toast } from "@/shared/ui/Toast";
+import { MissingReceipt } from "./Common";
 import { ImportView } from "./ImportView";
 import { MetricHelp } from "./MetricHelp";
 import { emptyScope, type Scope, type Snapshot, stamp, tasks } from "./model";
@@ -57,8 +58,6 @@ export function Workbench({ children }: { children: ReactNode }) {
   const target = monitoring ? taskTarget(params) : "all";
   const view = href(path, scope, scanId, target);
   const [panel, show] = useState<Panel>("");
-  const [offline, disconnect] = useState(false);
-  const [fail, simulate] = useState(false);
   const [note, notice] = useState("");
   const [importResult, imported] = useState("");
   const channel = useRef<BroadcastChannel | null>(null);
@@ -72,10 +71,10 @@ export function Workbench({ children }: { children: ReactNode }) {
     focusRefresh,
     reload,
     timeGeneration,
-  } = useSnapshot(scope, scanId, offline);
+  } = useSnapshot(scope, scanId);
   const invalid = error.includes("筛选条件");
   const snapshot = invalid ? undefined : current;
-  const readState = snapshot ? "ready" : offline || error ? "unavailable" : "loading";
+  const readState = snapshot ? "ready" : error ? "unavailable" : "loading";
   const display =
     snapshot ??
     (config
@@ -89,70 +88,88 @@ export function Workbench({ children }: { children: ReactNode }) {
       : unpopulated);
   const emptyRange =
     snapshot?.hasData && !snapshot.rows.length && Object.values(scope).some(Boolean);
-  const unavailable = offline || loading || !!error || !snapshot;
+  const unavailable = loading || !!error || !snapshot;
   const close = () => show("");
   function refreshWithoutScan() {
-    if (scanId) router.replace(href(path, scope, "", target), { scroll: false });
-    else reload();
+    if (scanId || target === "differences") {
+      router.replace(href(path, scope, "", target === "differences" ? "all" : target), {
+        scroll: false,
+      });
+      if (!scanId) reload();
+    } else reload();
   }
   function changeTime() {
     close();
     router.replace(href(path, scope), { scroll: false });
     if (!scanId) reload();
   }
-  const { submit, progress, failure, inspectionFailed, unknown, clearFailure, reconcile } =
-    useCommands({
-      snapshot,
-      scope,
-      view,
-      blocked: unavailable,
-      fail,
-      consumeFailure: () => simulate(false),
-      complete({ op, receipt }) {
-        if (!receipt.success) return;
-        const { action, origin } = op;
-        notice(receipt.message);
-        // Checks and inspection reports are private to the initiating view.
-        if (action === "check") return;
-        if (action !== "inspect") channel.current?.postMessage(action);
-        if (action === "time") return changeTime();
-        if (action === "inspect") {
-          if (origin === view && (!snapshot || op.at === snapshot.at)) {
-            if (!receipt.scanId) {
-              if (scanId) refreshWithoutScan();
-              return;
-            }
-            router.replace(
-              href(
-                path,
-                scope,
-                receipt.scanId,
-                snapshot && tasks(snapshot).length ? "recovery" : "all",
-              ),
-              { scroll: false },
-            );
+  const {
+    submit,
+    progress,
+    failure,
+    inspectionFailed,
+    unknown,
+    clearFailure,
+    reconcile,
+    stopTracking,
+  } = useCommands({
+    snapshot,
+    scope,
+    view,
+    blocked: unavailable,
+    complete({ op, receipt }) {
+      if (!receipt.success) return;
+      const { action, origin } = op;
+      notice(receipt.message);
+      // Keep explicit historical links pinned when another tab runs an inspection.
+      channel.current?.postMessage(action);
+      if (action === "time") return changeTime();
+      if (action === "inspect") {
+        if (origin === view && (!snapshot || op.at === snapshot.at)) {
+          if (!receipt.scanId) {
+            if (scanId) refreshWithoutScan();
             return;
           }
-          notice("之前范围的巡检已完成。");
+          router.replace(
+            href(
+              path,
+              scope,
+              receipt.scanId,
+              snapshot && tasks(snapshot).length ? "recovery" : "all",
+            ),
+            { scroll: false },
+          );
           return;
         }
-        if (action === "import") {
-          imported(receipt.message);
-          return refreshWithoutScan();
-        }
-        reload();
-      },
-    });
+        if (!scanId) reload();
+        notice("全量巡检已完成。");
+        return;
+      }
+      if (action === "import") {
+        imported(receipt.message);
+        return refreshWithoutScan();
+      }
+      reload();
+    },
+  });
   const blocked = unavailable || !!progress || unknown;
+  const endTracking =
+    stopTracking &&
+    (() => {
+      if (!stopTracking()) return;
+      close();
+      reload();
+      notice("已结束跟踪，原操作未取消。请先核对最新状态。");
+    });
   const refresh = () => {
-    disconnect(false);
     if (unknown) reconcile();
     else clearFailure();
-    if (!offline) refreshNow();
+    refreshNow();
   };
   const onMessage = useEffectEvent((action: string) => {
     if (action === "time") changeTime();
     else if (action === "import") refreshWithoutScan();
+    else if (action === "inspect" && !scanId) reload();
     else if (action === "collect" || action === "retry" || action === "parse") reload();
   });
   useEffect(() => {
@@ -185,13 +202,9 @@ export function Workbench({ children }: { children: ReactNode }) {
         ? "刷新失败，当前显示上次读取的结果。"
         : "当前范围的数据暂不可用，请检查本地服务。"
       : error;
-  const message = offline
-    ? "模拟连接已中断，操作状态待确认。"
-    : unknown
-      ? failure || "正在核对操作回执…"
-      : readError || failure;
+  const message = unknown ? failure || "正在核对操作回执…" : readError || failure;
   const issueLabel =
-    !offline && !unknown && error && !invalid
+    !unknown && error && !invalid
       ? snapshot
         ? "当前显示上次读取的结果"
         : config
@@ -200,6 +213,8 @@ export function Workbench({ children }: { children: ReactNode }) {
       : message;
   const importing = progress === "import";
   function openImport(demo: boolean) {
+    // Let Semi restore the sidebar trigger before the next modal captures its return focus.
+    flushSync(close);
     if (!importing && !unknown) {
       imported("");
       clearFailure();
@@ -229,19 +244,18 @@ export function Workbench({ children }: { children: ReactNode }) {
               <span className="metricHelpLabel">指标说明</span>
             </Button>
           </div>
-          <div className="actions" inert={panel === "settings"} aria-hidden={panel === "settings"}>
-            {monitoring ? (
+          {monitoring && (
+            <div
+              className="actions"
+              inert={panel === "settings"}
+              aria-hidden={panel === "settings"}
+            >
               <Button variant="primary" disabled={blocked} onClick={() => submit("inspect")}>
                 <IconScan aria-hidden />
                 {progress === "inspect" ? "巡检中…" : "运行巡检"}
               </Button>
-            ) : (
-              <Button variant="primary" disabled={offline} onClick={() => openImport(false)}>
-                <IconUpload aria-hidden />
-                数据导入
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </Layout.Header>
         {note && !message && <Toast close={() => notice("")}>{note}</Toast>}
         <div className="scopeBar">
@@ -249,13 +263,11 @@ export function Workbench({ children }: { children: ReactNode }) {
             <Picker
               s={display}
               selected={scope.asset}
-              disabled={offline}
               choose={(asset) => change({ ...scope, asset })}
             />
             <Select
               aria-label="选择平台"
               placeholder={scope.platform || "全部平台"}
-              disabled={offline}
               value={scope.platform}
               onChange={setPlatform}
             >
@@ -268,11 +280,10 @@ export function Workbench({ children }: { children: ReactNode }) {
                   </Select.Option>
                 ))}
             </Select>
-            <Range disabled={offline} scope={scope} dates={display.dates} apply={change} />
+            <Range scope={scope} dates={display.dates} at={snapshot?.at} apply={change} />
             {emptyRange && !message && <small role="status">筛选范围内无任务</small>}
             <Button
               variant={invalid || emptyRange ? "link" : "textOnly"}
-              disabled={offline}
               onClick={() => change(emptyScope)}
             >
               {invalid ? "重置筛选" : "重置"}
@@ -281,7 +292,7 @@ export function Workbench({ children }: { children: ReactNode }) {
           <div className="asOf">
             <small className="simTime">
               <IconClock aria-hidden />
-              模拟时点 {stamp(snapshot?.at)}
+              数据截至 {stamp(snapshot?.at)}
             </small>
             {readState === "loading" && (
               <span className="sr-only" role="status">
@@ -308,6 +319,7 @@ export function Workbench({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
+        {endTracking && !panel && <MissingReceipt stopTracking={endTracking} />}
         <WorkbenchProvider
           key={`${href(path, scope, "", target)}:${timeGeneration}`}
           value={{
@@ -319,8 +331,8 @@ export function Workbench({ children }: { children: ReactNode }) {
             taskTarget: target,
             submit,
             blocked,
-            simulateFailure: fail,
             commandFailure: failure,
+            stopTracking: endTracking,
             inspectionFailed,
             refresh,
           }}
@@ -341,9 +353,10 @@ export function Workbench({ children }: { children: ReactNode }) {
             clearFailure={clearFailure}
             refresh={refresh}
             unknown={unknown}
+            stopTracking={endTracking}
           />
         )}
-        {panel === "config" && <Config offline={offline} close={close} />}
+        {panel === "config" && <Config close={close} />}
         {panel === "settings" && (
           <Settings
             key={config?.at}
@@ -353,10 +366,8 @@ export function Workbench({ children }: { children: ReactNode }) {
             s={config}
             close={close}
             submit={submit}
-            offline={offline}
-            fail={fail}
-            simulate={simulate}
-            disconnect={disconnect}
+            lookup={unknown ? refresh : undefined}
+            stopTracking={endTracking}
             blocked={blocked}
           />
         )}

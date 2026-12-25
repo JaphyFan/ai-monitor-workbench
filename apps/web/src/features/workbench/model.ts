@@ -21,7 +21,9 @@ export type Submit = (
 ) => Promise<boolean>;
 export type Scope = Pick<Command, "asset" | "platform" | "from" | "to">;
 export const emptyScope: Scope = { asset: "", platform: "", from: "", to: "" };
-export const pct = (n: number, d: number) => (d ? `${Number(((n * 100) / d).toFixed(2))}%` : "—");
+const percentage = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
+export const formatRate = (rate: number | null) => (rate === null ? "—" : percentage.format(rate));
+export const pct = (n: number, d: number) => formatRate(d ? n / d : null);
 export const stamp = (v?: string | null) => (v ? v.replace("T", " ").slice(0, 16) : "—");
 export function stages(rows: Row[]) {
   return [
@@ -53,22 +55,32 @@ export const states: Record<string, string> = {
   validating: "校验中",
   failed: "处理失败",
 };
-export const tasks = (s: Snapshot) => s.rows.filter((r) => r.problem);
+export const recovering = (r: Row) => r.problem === "恢复中";
+export const tasks = (s: Snapshot) => s.rows.filter((r) => r.problem && !recovering(r));
 export const assetName = (s: Snapshot, id: string) =>
   s.assets.find((a) => a.asset_id === id)?.asset_name ?? id;
+
+// The same effective answers feed cards, platform comparisons, daily points and drilldowns.
+export function answerGroups(rows: Row[]) {
+  const valid = rows.filter((r) => r.effective);
+  return {
+    valid,
+    mentions: valid.filter((r) => r.mentioned),
+    recommendations: valid.filter((r) => r.recommended),
+  };
+}
+
 export function byPlatform(s: Snapshot) {
-  return [...new Set(s.rows.map((r) => r.platform))]
-    .map((p) => {
-      const rows = s.rows.filter((r) => r.platform === p);
-      const valid = rows.filter((r) => r.effective);
-      const mentions = valid.filter((r) => r.mentioned);
+  return [...Map.groupBy(s.rows, (r) => r.platform)]
+    .map(([p, rows]) => {
+      const { valid, mentions, recommendations } = answerGroups(rows);
       return {
         p,
         rows,
         n: rows.length,
         d: valid.length,
         m: mentions.length,
-        recs: valid.filter((r) => r.recommended).length,
+        recs: recommendations.length,
         rate: valid.length ? mentions.length / valid.length : -1,
       };
     })
@@ -76,16 +88,37 @@ export function byPlatform(s: Snapshot) {
 }
 
 export const answerMetrics = {
-  mentions: { name: "提及率", rule: "提及目标的有效回答 ÷ 全部有效回答" },
-  recommendations: { name: "推荐率", rule: "明确推荐目标的有效回答 ÷ 全部有效回答" },
-  recommendationsAfterMention: {
-    name: "提及后推荐率",
-    rule: "同时提及并推荐的回答 ÷ 提及目标的有效回答",
+  mentions: { name: "提及率", rule: "提及目标的有效回答数 ÷ 全部有效回答数" },
+  recommendations: {
+    name: "推荐标记率",
+    rule: "生效分析标记为推荐的回答数 ÷ 全部有效回答数。标记不一定代表原文明示推荐。",
   },
-  citations: { name: "引用覆盖率", rule: "含合规引用的回答 ÷ 全部有效回答" },
-  officialCitations: { name: "官网引用率", rule: "至少一次引用目标官方域名的回答 ÷ 全部有效回答" },
-  risks: { name: "风险标记率", rule: "带有风险标记的回答 ÷ 全部有效回答" },
+  recommendationsAfterMention: {
+    name: "提及后推荐标记率",
+    rule: "同时提及目标且标记为推荐的有效回答数 ÷ 提及目标的有效回答数",
+  },
+  citations: {
+    name: "分析引用覆盖率",
+    rule: "生效分析含至少一条合规引用的回答数 ÷ 全部有效回答数。引用可来自采集地址，原文未必包含该链接。",
+  },
+  officialCitations: {
+    name: "官网来源覆盖率",
+    rule: "分析引用含目标官网来源的有效回答数 ÷ 全部有效回答数。按任务目标的官网主机名精确匹配，无需提及目标或在正文中列出链接。",
+  },
+  risks: {
+    name: "需核验回答占比",
+    rule: "生效分析标记为需人工核验的回答数 ÷ 全部有效回答数。按整条回答统计，提示可能涉及通用场景或其他对象，不代表产品有缺陷。",
+  },
 };
+
+export const domainMetric = {
+  name: "域名回答占比",
+  rule: "分析引用含该域名的有效回答数 ÷ 含分析引用的有效回答数。同一域名每条回答只计一次，多个域名的占比之和可能超过 100%。",
+};
+
+export const questionMetrics = ["有效回答", "未提及", "提及未标记推荐"];
+export const questionRanking = `按「${questionMetrics[1]}」与「${questionMetrics[2]}」的合计次数降序排列`;
+export const questionCaution = "未标记推荐不代表负面评价，请结合提问意图判断。";
 
 type AnswerMetric = {
   name: string;
@@ -95,12 +128,21 @@ type AnswerMetric = {
   incomplete?: boolean;
 };
 
-export function metricRows(s: Snapshot, rows: Row[]): AnswerMetric[] {
-  const valid = rows.filter((r) => r.effective);
-  const mentions = valid.filter((r) => r.mentioned);
-  const domains = new Map(
-    s.assets.map((a) => [a.asset_id, URL.parse(a.official_domain)?.hostname ?? ""]),
+export function officialHosts(s: Snapshot) {
+  return new Map(
+    s.assets.map(({ asset_id, official_domain }) => {
+      const value = official_domain.trim();
+      const url = URL.parse(value.includes("://") ? value : `https://${value}`);
+      const valid =
+        url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
+      return [asset_id, valid ? url.hostname : ""];
+    }),
   );
+}
+
+export function metricRows(s: Snapshot, rows: Row[]): AnswerMetric[] {
+  const { valid, mentions, recommendations } = answerGroups(rows);
+  const domains = officialHosts(s);
   return [
     {
       ...answerMetrics.mentions,
@@ -109,7 +151,7 @@ export function metricRows(s: Snapshot, rows: Row[]): AnswerMetric[] {
     },
     {
       ...answerMetrics.recommendations,
-      rows: valid.filter((r) => r.recommended),
+      rows: recommendations,
       den: valid.length,
     },
     {
@@ -130,7 +172,7 @@ export function metricRows(s: Snapshot, rows: Row[]): AnswerMetric[] {
     },
     {
       ...answerMetrics.risks,
-      rows: valid.filter((r) => r.risks.length),
+      rows: valid.filter((r) => r.risks.includes("needs_verification")),
       den: valid.length,
     },
   ];

@@ -92,30 +92,73 @@
 .workbenchDialog .settings {
   width: 500px;
 }
-.board .rangeFields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  padding: var(--space-6) var(--space-6) var(--space-2);
-}
-.rangeFields label {
-  display: block;
-  color: var(--semi-color-text-0);
-  font-weight: 500;
-}
-.rangeFields label > span:first-child {
-  display: block;
-  margin-bottom: 6px;
+.rangePicker {
+  position: relative;
+  max-width: 100%;
 }
 .rangeTrigger .semi-button-content {
   gap: var(--space-2);
 }
-@media (max-width: 420px) {
-  .board .rangeFields {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.rangePicker .semi-popover-content {
+  padding: 0;
 }
-.board .rangeHint {
-  padding: var(--space-2) var(--space-6) 22px;
-  color: var(--muted);
+.rangePanel {
+  width: 568px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--semi-color-text-0);
+}
+.rangeShortcuts,
+.rangeActions,
+.rangeFields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.rangeShortcuts {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+}
+.rangeFields {
+  padding-block: 0 8px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.rangeFields .semi-input-wrapper {
+  min-width: 0;
+}
+.rangeFields .rangeActive {
+  border-color: var(--semi-color-primary);
+}
+.rangeCalendar > div {
+  justify-content: center;
+}
+.rangeHint {
+  padding: 4px 16px 12px;
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+}
+.rangeActions {
+  border-top: 1px solid var(--semi-color-border);
+}
+.rangeActions > :first-child {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .rangePanel {
+    width: 344px;
+  }
+  .rangePanel .semi-datepicker-month-grid {
+    flex-direction: column;
+  }
+  .rangeCalendar {
+    max-height: 320px;
+    overflow: auto;
+  }
+  .rangeShortcuts .semi-button {
+    padding-inline: 6px;
+  }
 }

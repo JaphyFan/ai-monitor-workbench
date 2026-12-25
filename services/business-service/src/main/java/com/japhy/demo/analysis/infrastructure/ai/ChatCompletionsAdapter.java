@@ -2,6 +2,7 @@ package com.japhy.demo.analysis.infrastructure.ai;
 
 import java.io.IOException;
 import java.net.Proxy;
+import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
@@ -15,7 +16,6 @@ final class ChatCompletionsAdapter implements AiProtocolAdapter {
     @Override public String protocol() { return "chat-completions"; }
 
     @Override public ChatModel create(AiModelProperties settings, String schema) {
-        if (!settings.apiKey().matches("[!-~]+")) throw new IllegalArgumentException("密钥无效");
         var options = OpenAiChatOptions.builder().baseUrl(settings.baseUrl()).model(settings.model())
                 .apiKey(settings.apiKey()).timeout(settings.requestTimeout()).maxRetries(0);
         switch (settings.tokenParameter()) {
@@ -58,9 +58,15 @@ final class ChatCompletionsAdapter implements AiProtocolAdapter {
         private final ThreadLocal<Exchange> current = new ThreadLocal<>();
         private final OkHttpClient client;
         private final HttpUrl destination;
+        private final Headers headers;
 
         SingleAttempt(AiModelProperties settings) {
             destination = HttpUrl.get(settings.baseUrl() + "/chat/completions");
+            // Allow only the configured credentials. Never forward SDK fallback credentials,
+            // including any placeholder Authorization header used by its no-auth mode.
+            var allowed = new Headers.Builder().add("Accept", "application/json");
+            if (!settings.apiKey().isEmpty()) allowed.add("Authorization", "Bearer " + settings.apiKey());
+            headers = allowed.build();
             client = new OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
                     .connectTimeout(settings.connectTimeout()).callTimeout(settings.requestTimeout())
                     .readTimeout(settings.requestTimeout()).writeTimeout(settings.requestTimeout())
@@ -90,7 +96,7 @@ final class ChatCompletionsAdapter implements AiProtocolAdapter {
             if (exchange == null || exchange.started || !destination.equals(request.url()) || !"POST".equals(request.method()))
                 throw new IOException("模型调用与配置不符");
             exchange.started = true;
-            Response response = client.newCall(request).execute();
+            Response response = client.newCall(request.newBuilder().headers(headers).build()).execute();
             try {
                 if (response.body() == null || response.body().source().request(1_048_577)) {
                     exchange.error = "MODEL_INVALID_RESPONSE";

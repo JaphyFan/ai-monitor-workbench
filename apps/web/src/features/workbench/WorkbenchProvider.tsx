@@ -14,8 +14,8 @@ type WorkbenchState = {
   submit: Submit;
   refresh: () => void;
   blocked: boolean;
-  simulateFailure?: boolean;
   commandFailure?: string;
+  stopTracking?: () => void;
   inspectionFailed?: boolean;
 };
 

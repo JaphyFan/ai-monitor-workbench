@@ -9,7 +9,7 @@
 | [src/app](src/app) | 页面装配、布局、元数据、加载、错误和未找到边界。工作台两页通过共享布局装配 [Workbench](src/features/workbench/Workbench.tsx)，路由不直接编排业务请求 |
 | [src/features/dashboard](src/features/dashboard) | 监测总览负责交付摘要、回答表现、提问和引用明细 |
 | [src/features/tasks](src/features/tasks) | 任务监测负责阶段、待恢复原因、巡检结果、列表、任务详情与恢复 |
-| [src/features/workbench](src/features/workbench) | 两页共用导航、范围、快照、操作跟踪、版本定位、导入、配置和演示设置。浏览器只经同源 [Route Handler](src/app/api/workbench/route.ts) 查询与操作 |
+| [src/features/workbench](src/features/workbench) | 两页共用导航、范围、快照、操作跟踪、版本定位、导入、配置和工作台设置。浏览器只经同源 [Route Handler](src/app/api/workbench/route.ts) 查询与操作 |
 | [src/features/status](src/features/status) | [queryStatus](src/features/status/queryStatus.ts) 在服务端校验本机同源请求并读取状态。[StatusPanel](src/features/status/StatusPanel.tsx) 负责展示和刷新入口。新交互、状态与数据访问编排归所属功能 |
 | [src/shared/api](src/shared/api) | 封装传输、配置和响应校验。服务端实现不得随客户端组件打包，使用方按需导入类型 |
 | [src/shared/ui](src/shared/ui) | 复用 [AppIcon](src/shared/ui/AppIcon.tsx)、通用控件和[设计变量](src/app/globals.css)。按需引入 Semi Design 组件与图标，复合业务控件沿用相同主题变量 |
@@ -36,7 +36,7 @@
 
 ## 刷新、状态与恢复
 
-- 打开演示设置或点击其中的「刷新状态」时通过 Server Action 查询服务状态，模拟断线时明确标注并暂停查询。成功返回 `pending = 0` 时显示零项。超时、非成功响应、请求标识或载荷异常走不可用分支，保留可访问的告警、排查提示和刷新入口，不展示虚构数值。队列为零不能作为显示「加载测试数据」的依据。
+- 打开工作台设置或点击其中的「刷新状态」时通过 Server Action 查询服务状态。成功返回 `pending = 0` 时显示零项。超时、非成功响应、请求标识或载荷异常走不可用分支，保留可访问的告警、排查提示和刷新入口，不展示虚构数值。队列为零不能作为显示「加载测试数据」的依据。
 - 沿用服务端刷新机制。可分享的筛选放入 URL，临时状态留在组件。切换查询时取消旧请求或忽略过期结果，防止旧响应覆盖新状态。卸载或身份变化时清理请求和订阅，并按身份、租户隔离缓存。
 - 按实际流程覆盖加载、空、失败、重试、提交中和成功状态。表单即时反馈，保留可恢复输入，以服务端校验为准。提交时防重复，断线且写入结果未知时先查原操作，不自动重放非幂等请求。
 - 按[桌面设计](../../docs/product/production-design/handoff.md)和[交互说明](../../docs/product/workbench-interactions.md)实现时，区分筛选范围、列表视图和详情选择。切换「待恢复」只过滤列表，保留统计分母。切换查询范围后清除旧巡检结论。关闭详情不取消后台任务。以真实接口状态驱动页面，不复用[离线原型](../../docs/product/workbench-prototype.html)的模拟结果作为业务数据。
@@ -48,7 +48,7 @@
 
 ## 组件验证
 
-1. 组件修改运行 `pnpm lint`、`pnpm typecheck` 和直接受影响的 `pnpm test <测试路径...>`。共享行为覆盖相关消费者，端内影响难以细分时运行 `pnpm test`。根入口 `scripts/verify.sh web` 覆盖这三项，不含构建和浏览器。用 Vitest 和 Testing Library 覆盖受影响的状态切换、错误恢复、表单和权限呈现。[状态面板测试](src/features/status/StatusPanel.test.tsx)区分正常数量与断线，变更时补验相关边界。构建或服务端边界变化补 `pnpm build`。
+1. 组件修改运行 `pnpm lint`、`pnpm typecheck` 和直接受影响的 `pnpm test <测试路径...>`。共享行为覆盖相关消费者，端内影响难以细分时运行 `pnpm test`。根入口 `scripts/verify.sh web` 覆盖这三项，不含构建和浏览器。用 Vitest 和 Testing Library 覆盖受影响的状态切换、错误恢复、表单和权限呈现。[状态面板测试](src/features/status/StatusPanel.test.tsx)区分正常数量与服务不可用，变更时补验相关边界。构建或服务端边界变化补 `pnpm build`。
 2. 仅验证界面行为时优先使用不连接业务服务的测试数据。侧栏交互可从根运行 `scripts/verify.sh check --paths apps/web/e2e/sidebar.spec.ts`，在临时副本用 Web 生产构建和本机随机端口运行 [Web 专项](e2e/sidebar-server.mjs)。结果只证明模拟数据下的交互。HTTP 边界和真实业务流程按根规则使用隔离栈。单独运行 `pnpm e2e` 前确认已安装 Chromium，[Playwright](playwright.config.ts) 的 `WEB_URL` 指向可用的本地测试栈。现有[冒烟用例](e2e/status.spec.ts)要求初始队列为空，覆盖连接、Mock 标识、刷新、缓存与 axe 检查。[工作台回归](e2e/workbench.spec.ts)仅在隔离的临时数据库运行，由根检查设置 `MONITOR_ISOLATED=1`。
 3. 另按受影响流程检查控制台错误、长文本、滚动、窄屏横向溢出、主要操作可见性和适用的键盘、触摸交互。报告实际浏览器、视口、输入方式、服务与数据前提和未覆盖路径。分别说明组件测试、浏览器自动化、可访问性扫描和真机结果。
 

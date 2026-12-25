@@ -23,13 +23,18 @@ public final class Imports {
     public static Catalog.Package packageOf(Input input,String digest) {
         var days=Stream.concat(input.expected_tasks().stream().map(Task::business_date),
                 input.metric_snapshots().stream().map(Report::business_date)).distinct().sorted().toList();
-        return new Catalog.Package(input,days,moments(days,input.metric_snapshots().stream().map(Report::generated_at)),digest);
+        return new Catalog.Package(input,days,digest);
+    }
+
+    public static LocalDateTime analysisStart(LocalDate day) {
+        return day.plusDays(1).atTime(4,0);
     }
 
     public static List<LocalDateTime> moments(List<LocalDate> days, Stream<LocalDateTime> reports) {
         // An incremental import must not remove an earlier day's inspection or deadline.
-        var inspections=days.stream().map(day->day.plusDays(2).atTime(9,0));
-        return Stream.concat(reports, inspections)
+        var schedule=days.stream().flatMap(day->Stream.of(day.atTime(12,0),
+                analysisStart(day),day.plusDays(1).atTime(9,0),day.plusDays(2).atTime(9,0)));
+        return Stream.concat(reports, schedule)
                 .flatMap(t->Stream.of(t,t.toLocalDate().atTime(12,0))).distinct().sorted().toList();
     }
 

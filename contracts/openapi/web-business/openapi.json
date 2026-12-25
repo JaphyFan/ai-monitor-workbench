@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Monitor service",
-    "version": "3.0.0"
+    "version": "7.0.0"
   },
   "paths": {
     "/api/v1/status": {
@@ -25,6 +25,12 @@
     },
     "/api/v1/workbench/imports/confirm": {
       "$ref": "./domains/commands.json#/importConfirm"
+    },
+    "/api/v1/workbench/reports": {
+      "$ref": "./domains/reports.json#/workbenchReports"
+    },
+    "/api/v1/workbench/inspections": {
+      "$ref": "./domains/inspections.json#/workbenchInspections"
     }
   },
   "components": {
@@ -115,6 +121,33 @@
       },
       "Invocation": {
         "$ref": "./domains/detail.json#/Invocation"
+      },
+      "ReportKey": {
+        "$ref": "./domains/reports.json#/ReportKey"
+      },
+      "ReportRequest": {
+        "$ref": "./domains/reports.json#/ReportRequest"
+      },
+      "ReportEntry": {
+        "$ref": "./domains/reports.json#/ReportEntry"
+      },
+      "ReportEdition": {
+        "$ref": "./domains/reports.json#/ReportEdition"
+      },
+      "ReportDetail": {
+        "$ref": "./domains/reports.json#/ReportDetail"
+      },
+      "ReportResponse": {
+        "$ref": "./domains/reports.json#/ReportResponse"
+      },
+      "CorrectedResponse": {
+        "$ref": "./domains/reports.json#/CorrectedResponse"
+      },
+      "InspectionRun": {
+        "$ref": "./domains/inspections.json#/InspectionRun"
+      },
+      "InspectionsResponse": {
+        "$ref": "./domains/inspections.json#/InspectionsResponse"
       }
     }
   }

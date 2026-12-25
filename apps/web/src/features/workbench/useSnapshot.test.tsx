@@ -31,7 +31,7 @@ test("a failed refresh keeps its snapshot, backs off and restores only on a succ
     .mockRejectedValueOnce(new TypeError("bad connection"))
     .mockResolvedValueOnce(unavailable())
     .mockReturnValueOnce(recovered.promise);
-  const { result } = renderHook(() => useSnapshot(emptyScope, "scan", false));
+  const { result } = renderHook(() => useSnapshot(emptyScope, "scan"));
   await advance();
   const previous = result.current.snapshot;
   act(() => result.current.refreshNow());
@@ -62,7 +62,7 @@ test("a failed refresh keeps its snapshot, backs off and restores only on a succ
 
 test("retry delay is bounded, and invalid filters stop automatic and focus reads", async () => {
   request.mockImplementation(async () => unavailable());
-  const { result } = renderHook(() => useSnapshot(emptyScope, "", false));
+  const { result } = renderHook(() => useSnapshot(emptyScope, ""));
   await advance();
   for (const delay of [3000, 6000, 12000, 24000, 30000, 30000]) {
     const count = request.mock.calls.length;
@@ -88,7 +88,7 @@ test("focus and manual refresh share reads but a write invalidates in-flight res
     .mockResolvedValueOnce(Response.json(data))
     .mockReturnValueOnce(stale.promise)
     .mockResolvedValueOnce(Response.json({ ...data, revision: 4 }));
-  const { result } = renderHook(() => useSnapshot(emptyScope, "", false));
+  const { result } = renderHook(() => useSnapshot(emptyScope, ""));
   const { focusRefresh, refreshNow } = result.current;
   await advance(4999);
   act(focusRefresh);
@@ -108,24 +108,18 @@ test("focus and manual refresh share reads but a write invalidates in-flight res
   expect(request).toHaveBeenCalledTimes(3);
 });
 
-test("retries stop on scope change, simulated disconnect, and unmount", async () => {
+test("retries stop on scope change and unmount", async () => {
   request.mockImplementation(async () => unavailable());
-  const { result, rerender, unmount } = renderHook(
-    ({ platform, offline }) => useSnapshot({ ...emptyScope, platform }, "", offline),
-    { initialProps: { platform: "Gemini", offline: false } },
+  const { rerender, unmount } = renderHook(
+    ({ platform }) => useSnapshot({ ...emptyScope, platform }, ""),
+    { initialProps: { platform: "Gemini" } },
   );
   await advance();
-  rerender({ platform: "ChatGPT", offline: false });
+  rerender({ platform: "ChatGPT" });
   await advance(3000);
   expect(request).toHaveBeenCalledTimes(3);
   expect(request.mock.calls[2][0]).toContain("platform=ChatGPT");
-  rerender({ platform: "ChatGPT", offline: true });
-  act(() => result.current.focusRefresh());
-  await advance(60000);
-  expect(request).toHaveBeenCalledTimes(3);
-  rerender({ platform: "ChatGPT", offline: false });
-  await advance();
   unmount();
   await advance(60000);
-  expect(request).toHaveBeenCalledTimes(4);
+  expect(request).toHaveBeenCalledTimes(3);
 });

@@ -33,7 +33,7 @@ test("closing discards a date draft, clearing only removes date boundaries", () 
   const button = screen.getByRole("button", { name: "2026-10-11 至 2026-10-12" });
   fireEvent.click(button);
   fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: dates[0] } });
-  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(button);
   expect(screen.getByLabelText<HTMLInputElement>("开始日期").value).toBe(dates[1]);
@@ -51,41 +51,49 @@ test("applies a single boundary without changing the business day", () => {
   expect(apply).toHaveBeenCalledExactlyOnceWith({ ...scope, to: dates[3] });
 });
 
-test("prevents submitting an out-of-bounds typed date as an open range", () => {
+test("prevents submitting an incomplete typed date as an open range", () => {
   const apply = vi.fn();
   render(<Range dates={dates} scope={scope} apply={apply} />);
   fireEvent.click(screen.getByRole("button", { name: "全部业务日" }));
-  fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2026-10-09" } });
+  fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2026-10-" } });
   const submit = screen.getByRole("button", { name: "应用范围" });
   expect(submit.hasAttribute("disabled")).toBe(true);
   fireEvent.click(submit);
   expect(apply).not.toHaveBeenCalled();
 });
 
-test("opens the data month and disables days outside the package", async () => {
+test.each([
+  ["开始日期", "from", "2026-10-15"],
+  ["结束日期", "to", "2026-10-09"],
+])("allows %s beyond the opposite data boundary", async (label, key, day) => {
   const apply = vi.fn();
   render(<Range dates={dates} scope={scope} apply={apply} />);
   fireEvent.click(screen.getByRole("button", { name: "全部业务日" }));
-  fireEvent.click(screen.getByLabelText("开始日期"));
-  const earlier = await screen.findByRole("gridcell", { name: "2026-10-09" });
-  expect(earlier.getAttribute("aria-disabled")).toBe("true");
-  fireEvent.click(screen.getByRole("gridcell", { name: dates[0] }));
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(await screen.findByRole("gridcell", { name: day }));
   fireEvent.click(screen.getByRole("button", { name: "应用范围" }));
-  expect(apply).toHaveBeenCalledExactlyOnceWith({ ...scope, from: dates[0] });
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ ...scope, [key]: day });
 });
 
-test("Escape closes the active calendar before dismissing the date draft", async () => {
+test("Escape discards the draft and restores focus", async () => {
   render(<Range dates={dates} scope={scope} apply={vi.fn()} />);
+  const trigger = screen.getByRole("button", { name: "全部业务日" });
+  fireEvent.click(trigger);
+  fireEvent.keyDown(screen.getByLabelText("开始日期"), { key: "Escape", keyCode: 27 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+});
+
+test.each([
+  [7, "2024-02-24"],
+  [14, "2024-02-17"],
+  [30, "2024-02-01"],
+])("last %i days includes the simulated day", (days, from) => {
+  const apply = vi.fn();
+  render(<Range dates={dates} at="2024-03-01T00:00" scope={scope} apply={apply} />);
   fireEvent.click(screen.getByRole("button", { name: "全部业务日" }));
-  const from = screen.getByLabelText("开始日期");
-  fireEvent.click(from);
-  await screen.findByRole("grid");
-  await waitFor(() =>
-    expect(screen.getAllByRole("combobox")[0].getAttribute("aria-expanded")).toBe("true"),
-  );
-  fireEvent.keyDown(from, { key: "Escape", keyCode: 27 });
-  await waitFor(() =>
-    expect(screen.getAllByRole("combobox")[0].getAttribute("aria-expanded")).toBe("false"),
-  );
-  expect(screen.getByLabelText("开始日期")).toBe(from);
+  fireEvent.click(screen.getByRole("button", { name: `近${days}天` }));
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "应用范围" }));
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ ...scope, from, to: "2024-03-01" });
 });

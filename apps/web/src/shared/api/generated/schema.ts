@@ -119,6 +119,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workbench/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 列出观察时点内按当前规则已修正的快照键。 */
+        get: operations["correctedReports"];
+        put?: never;
+        /** @description detail 查询明细和历史，recalculate 只读重算。前两者 preview 为空串。confirm 必须提交未过期预览指纹，由服务端记录修正依据，同一快照与规则仅生成一版。 */
+        post: operations["reviewReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workbench/inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 当前代次已完成的全量巡检，跨业务时点按执行时间倒序。列表 scan 为 null，指定 history 返回含原始明细的单条数组。 */
+        get: operations["inspectionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -129,11 +164,13 @@ export interface components {
             mode: "mock";
             requestId: string;
             /**
-             * @description Local configuration and quota only. The selected capture requires a separate authorization check.
+             * @description Local Live configuration state. Availability for a selected capture is checked separately.
              * @enum {string}
              */
-            liveState: "disabled" | "unconfigured" | "configured" | "exhausted";
+            liveState: "disabled" | "unconfigured" | "configured";
             liveModel: string | null;
+            /** @description Safe Chinese configuration guidance for display, without secrets, raw errors or configuration values. */
+            liveIssue: string | null;
         };
         Problem: {
             /** @enum {string} */
@@ -194,6 +231,7 @@ export interface components {
             warnings: string[];
         };
         Attempt: {
+            attempt_code: string;
             attempt_id: string;
             task_key: string;
             state: string;
@@ -271,7 +309,7 @@ export interface components {
             attemptIds: string[];
             resultIds: string[];
         };
-        /** @description 原巡检的固定结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。 */
+        /** @description 全量巡检按查看范围筛选后的历史结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。 */
         Scan: {
             scope: string;
             time: string;
@@ -282,8 +320,8 @@ export interface components {
             citations: number;
             checked: number;
             differences: components["schemas"]["Difference"][];
-            /** @description 原巡检问题和告警明细。空数组表示未发现问题或告警，null 表示旧巡检仅保存了摘要。 */
-            issues: components["schemas"]["ScanIssue"][] | null;
+            /** @description 原巡检问题和告警明细。空数组表示未发现问题或告警。 */
+            issues: components["schemas"]["ScanIssue"][];
         };
         Snapshot: {
             /** @description 当前模拟时点全局是否有可见任务或报表快照，不受列表和范围筛选影响。 */
@@ -303,24 +341,28 @@ export interface components {
             assets: components["schemas"]["Asset"][];
             intents: components["schemas"]["Intent"][];
             rows: components["schemas"]["TaskRow"][];
+            /** @description 未指定 scanId 时读取当前代次、观察时点最近完成的全量巡检。指定编号时只查该次巡检，历史局部巡检须匹配原范围。按对象、平台和业务日期筛选历史结果，无匹配项返回零计数，无匹配快照返回 null。 */
             scan: components["schemas"]["Scan"] | null;
         };
         Command: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            action: "check" | "import" | "inspect" | "parse" | "collect" | "retry" | "time";
+            /**
+             * @description inspect 按当前业务观察时点执行全量巡检。对象、平台和业务日期不限制巡检范围。
+             * @enum {string}
+             */
+            action: "import" | "inspect" | "parse" | "collect" | "retry" | "time";
             task: string;
             capture: string;
+            /** @description time 命令须选用 moments 中的时点。向前跨过 T+1 04:00 会为符合条件的任务排入 Mock 分析，T+1 12:00 首次全量巡检，T+2 09:00 再次全量巡检。回看不触发调度。 */
             at: string;
             asset: string;
             platform: string;
             from: string;
             to: string;
             revision: number;
-            fail: boolean;
             /**
-             * @description parse accepts mock or live. collect and retry require mock. Other actions including import require none. Live cannot simulate failure.
+             * @description parse accepts mock or live. collect and retry require mock. Other actions including import require none.
              * @enum {string}
              */
             analysisMode: "none" | "mock" | "live";
@@ -328,7 +370,7 @@ export interface components {
         Receipt: {
             success: boolean;
             message: string;
-            /** @description 有巡检结果时返回巡检标识。当前范围没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。 */
+            /** @description 有巡检结果时返回巡检标识。当前时点没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。 */
             scanId: string;
         };
         WorkbenchError: {
@@ -395,6 +437,66 @@ export interface components {
             mode: "mock" | "live";
             model: string | null;
             durationMs: number | null;
+        };
+        ReportKey: {
+            brand: string;
+            platform: string;
+            day: string;
+            at: string;
+        };
+        ReportRequest: {
+            key: components["schemas"]["ReportKey"];
+            /** @enum {string} */
+            action: "detail" | "recalculate" | "confirm";
+            preview: string;
+        };
+        ReportEntry: {
+            task: string;
+            question: string;
+            result: string | null;
+            version: number | null;
+            analyzedAt: string | null;
+            mentioned: boolean | null;
+            exclusion: string;
+        };
+        ReportEdition: {
+            id: string;
+            correctedAt: string;
+            rule: number;
+            /** @description 保存修正版时由业务服务记录的修正依据 */
+            reason: string;
+            difference: components["schemas"]["Difference"];
+        };
+        ReportDetail: {
+            difference: components["schemas"]["Difference"];
+            entries: components["schemas"]["ReportEntry"][];
+            rule: number;
+            preview: string;
+            history: components["schemas"]["ReportEdition"][];
+        };
+        ReportResponse: {
+            requestId: string;
+            data: components["schemas"]["ReportDetail"];
+        };
+        CorrectedResponse: {
+            requestId: string;
+            data: components["schemas"]["ReportKey"][];
+        };
+        InspectionRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            time: string;
+            manual: boolean;
+            total: number;
+            missing: number;
+            differenceCount: number;
+            scan: components["schemas"]["Scan"] | null;
+        };
+        InspectionsResponse: {
+            requestId: string;
+            data: components["schemas"]["InspectionRun"][];
         };
     };
     responses: never;
@@ -631,7 +733,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkbenchError"];
                 };
             };
-            /** @description LIVE_NOT_ALLOWED if Live authorization is denied, LOCAL_ONLY for non-local callers. */
+            /** @description LIVE_NOT_ALLOWED when Live is unavailable, its configuration changed or the capture is ineligible. LOCAL_ONLY for non-local callers. */
             403: {
                 headers: {
                     "X-Request-ID"?: string;
@@ -885,6 +987,194 @@ export interface operations {
             };
             /** @description WorkbenchError */
             409: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description WorkbenchError */
+            503: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+        };
+    };
+    correctedReports: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Local-Client": "workbench";
+                "X-Request-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CorrectedResponse */
+            200: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectedResponse"];
+                };
+            };
+            /** @description LOCAL_ONLY */
+            403: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description WorkbenchError */
+            503: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+        };
+    };
+    reviewReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Local-Client": "workbench";
+                "X-Request-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description ReportResponse */
+            200: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description WorkbenchError */
+            400: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description LOCAL_ONLY */
+            403: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description WorkbenchError */
+            404: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description 快照无差异、预览过期或已存在其他修正。 */
+            409: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description WorkbenchError */
+            503: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+        };
+    };
+    inspectionHistory: {
+        parameters: {
+            query?: {
+                history?: string;
+            };
+            header: {
+                "X-Local-Client": "workbench";
+                "X-Request-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description InspectionsResponse */
+            200: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionsResponse"];
+                };
+            };
+            /** @description WorkbenchError */
+            400: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description LOCAL_ONLY */
+            403: {
+                headers: {
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchError"];
+                };
+            };
+            /** @description WorkbenchError */
+            404: {
                 headers: {
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

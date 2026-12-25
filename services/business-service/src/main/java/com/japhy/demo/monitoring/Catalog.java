@@ -15,9 +15,12 @@ public final class Catalog {
     public record Intent(String intent_id, String asset_id, String question, String intent_type, String scenario) {}
     public record Task(String task_key, String asset_id, String brand_id, String tenant_id, String intent_id,
                        String platform, LocalDate business_date, String question, LocalDateTime analysis_due_at) {}
-    public record Attempt(String attempt_id, String task_key, long attempt_no, String state, LocalDateTime queued_at,
+    public static final String SCHEDULED = "待自动分析";
+    public record Attempt(String attempt_id, String attempt_code, String task_key, long attempt_no, String state, LocalDateTime queued_at,
                           LocalDateTime finished_at, String error_code, String action, String before_state,
-                          String after_state, String capture_id, Long result_version) {}
+                          String after_state, String capture_id, Long result_version) {
+        public boolean scheduled() { return "parse".equals(action) && SCHEDULED.equals(before_state); }
+    }
     public record Capture(String capture_id, String task_key, String asset_id, String platform,
                           LocalDate business_date, String intent_id, String question, String raw_answer,
                           String source_url, LocalDateTime captured_at, Integer http_status, boolean payload_valid) {}
@@ -52,7 +55,7 @@ public final class Catalog {
     public record Settings(List<LocalDate> dates, List<LocalDateTime> moments, List<Source> sources,
                            List<Asset> assets, List<Intent> intents, int planned, int attempts, int captures,
                            int analyses, int reports, int fixtures) {}
-    public record Package(Input input, List<LocalDate> dates, List<LocalDateTime> moments, String digest) {}
+    public record Package(Input input, List<LocalDate> dates, String digest) {}
     public record Batch(long revision, int generation, LocalDateTime at) {}
     public record Data(List<Task> tasks, List<Attempt> attempts, List<Capture> captures, java.util.Set<String> fixtureKeys) {}
     public static final String BATCH = "offline-v1";

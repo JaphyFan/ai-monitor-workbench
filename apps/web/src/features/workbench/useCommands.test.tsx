@@ -40,7 +40,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function commands(fail = false, consumeFailure = vi.fn()) {
+function commands() {
   return renderHook(
     (view: string) =>
       useCommands({
@@ -48,13 +48,28 @@ function commands(fail = false, consumeFailure = vi.fn()) {
         scope,
         view,
         blocked: false,
-        fail,
-        consumeFailure,
         complete,
       }),
     { initialProps: "/tasks" },
   );
 }
+
+test.each([
+  { action: "reset" },
+  { action: "check" },
+  { id: "pending" },
+  { at: undefined },
+  { fail: false },
+])("discards a retired or malformed tracker without a request: %o", (fields) => {
+  sessionStorage.setItem(
+    "workbench.pending",
+    JSON.stringify({ id: crypto.randomUUID(), action: "import", origin: "/", at: "", ...fields }),
+  );
+  const { result } = commands();
+  expect(result.current.unknown).toBe(false);
+  expect(request).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem("workbench.pending")).toBeNull();
+});
 
 function posted(index: number): Command {
   const [url, init] = request.mock.calls[index];
@@ -121,7 +136,6 @@ test.each([
   ["collect", "mock"],
   ["retry", "mock"],
   ["inspect", "none"],
-  ["check", "none"],
   ["time", "none"],
 ] as const)("sends the explicit offline mode for %s", async (action, mode) => {
   request.mockResolvedValueOnce(Response.json(ok));
@@ -144,22 +158,12 @@ test("posts Live only for the selected capture and clears a denied request witho
   await act(async () => {
     await expect(result.current.submit("parse", selection)).resolves.toBe(false);
   });
-  expect(posted(0)).toMatchObject({ ...selection, action: "parse", fail: false });
-  expect(result.current.failure).toContain("Live 解析未获授权");
+  expect(posted(0)).toMatchObject({ ...selection, action: "parse" });
+  expect(result.current.failure).toContain("Live 解析暂不可用");
   expect(result.current.unknown).toBe(false);
   expect(sessionStorage.getItem("workbench.pending")).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
   expect(complete).not.toHaveBeenCalled();
-});
-
-test("a simulated failure prevents Live submission and is not consumed", async () => {
-  const consume = vi.fn();
-  const { result } = commands(true, consume);
-  await act(async () => {
-    await expect(result.current.submit("parse", selection)).resolves.toBe(false);
-  });
-  expect(request).not.toHaveBeenCalled();
-  expect(consume).not.toHaveBeenCalled();
 });
 
 test("a lost Live response is reconciled by the original identifier without sending again", async () => {
@@ -181,6 +185,54 @@ test("a lost Live response is reconciled by the original identifier without send
     `/api/workbench?id=${op.id}`,
   ]);
   expect(complete).toHaveBeenCalledOnce();
+});
+
+test("only a verified receipt 404 enables explicit release, and obsolete lookups cannot clear newer work", async () => {
+  const notFound = () => Response.json({ code: "NOT_FOUND" }, { status: 404 });
+  const late = Promise.withResolvers<Response>();
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(notFound())
+    .mockReturnValueOnce(late.promise)
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response("proxy", { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ code: "UNAVAILABLE" }, { status: 404 }))
+    .mockResolvedValueOnce(notFound());
+  const { result } = commands();
+  await act(async () => {
+    await result.current.submit("parse", selection);
+  });
+  const original = posted(0);
+  expect(result.current.stopTracking).toBeUndefined();
+  await act(async () => result.current.reconcile());
+  const staleStop = result.current.stopTracking;
+  expect(staleStop).toBeDefined();
+  for (let i = 0; i < 5; i++) {
+    await act(async () => result.current.reconcile());
+    expect(result.current.stopTracking).toBeUndefined();
+    expect(staleStop?.()).toBe(false);
+    expect(result.current.unknown).toBe(true);
+    expect(sessionStorage.getItem("workbench.pending")).toContain(original.id);
+  }
+  await act(async () => result.current.reconcile());
+  expect(request.mock.calls.slice(1).map(([path]) => path)).toEqual(
+    Array(7).fill(`/api/workbench?id=${original.id}`),
+  );
+  await act(async () => {
+    expect(result.current.stopTracking?.()).toBe(true);
+  });
+  expect(result.current.unknown).toBe(false);
+  expect(sessionStorage.getItem("workbench.pending")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(8);
+  request.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => {
+    await result.current.submit("inspect");
+    late.resolve(Response.json(ok));
+  });
+  expect(result.current.unknown).toBe(true);
+  expect(sessionStorage.getItem("workbench.pending")).toContain(posted(8).id);
+  expect(complete).not.toHaveBeenCalled();
 });
 
 test("leaving and returning to the original view invalidates an in-flight inspection", async () => {
@@ -211,7 +263,7 @@ test("lost inspection responses survive reload and a missing receipt never repla
     await expect(initial.result.current.submit("inspect")).resolves.toBe(false);
   });
   const op = posted(0);
-  expect(op).toMatchObject({ ...scope, action: "inspect", revision: snapshot.revision });
+  expect(op).toMatchObject({ ...emptyScope, action: "inspect", revision: snapshot.revision });
   expect(initial.result.current.unknown).toBe(true);
   initial.unmount();
 
@@ -238,7 +290,7 @@ test("lost inspection responses survive reload and a missing receipt never repla
 test("equal criteria reuse the snapshot and a late response cannot replace a new scope", async () => {
   const stale = Promise.withResolvers<Response>();
   request.mockReturnValueOnce(stale.promise).mockResolvedValueOnce(Response.json(snapshot));
-  const { result, rerender } = renderHook((s) => useSnapshot(s, "", false), {
+  const { result, rerender } = renderHook((s) => useSnapshot(s, ""), {
     initialProps: scope,
   });
   rerender({ ...scope });
@@ -259,7 +311,7 @@ test("changing the scan clears the previous result until a failed query is retri
     .mockResolvedValueOnce(Response.json(snapshot))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ ...snapshot, revision: 7 }));
-  const { result, rerender } = renderHook((scanId) => useSnapshot(scope, scanId, false), {
+  const { result, rerender } = renderHook((scanId) => useSnapshot(scope, scanId), {
     initialProps: "",
   });
   await waitFor(() => expect(result.current.snapshot).toEqual(snapshot));
@@ -275,17 +327,14 @@ test("changing the scan clears the previous result until a failed query is retri
   expect(request.mock.calls[2][0]).toContain(`scanId=${scanId}`);
 });
 
-test("busy polling stops on completion, disconnect and unmount", async () => {
+test("busy polling stops on completion and unmount", async () => {
   vi.useFakeTimers();
   const busy = { ...snapshot, busy: true };
   request
     .mockResolvedValueOnce(Response.json(busy))
     .mockResolvedValueOnce(Response.json(snapshot))
-    .mockResolvedValueOnce(Response.json(busy))
     .mockResolvedValueOnce(Response.json(busy));
-  const { result, rerender, unmount } = renderHook((offline) => useSnapshot(scope, "", offline), {
-    initialProps: false,
-  });
+  const { result, unmount } = renderHook(() => useSnapshot(scope, ""));
   const advance = async (ms: number) => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
@@ -299,15 +348,9 @@ test("busy polling stops on completion, disconnect and unmount", async () => {
   act(() => result.current.reload());
   await advance(0);
   expect(result.current.snapshot?.busy).toBe(true);
-  rerender(true);
-  await advance(1000);
-  expect(request).toHaveBeenCalledTimes(3);
-  rerender(false);
-  await advance(0);
-  expect(request).toHaveBeenCalledTimes(4);
   unmount();
   await advance(1000);
-  expect(request).toHaveBeenCalledTimes(4);
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 test("only a confirmed failure marks the inspection for this scope, until retry or navigation", async () => {

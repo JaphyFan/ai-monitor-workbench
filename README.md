@@ -1,86 +1,104 @@
 # AI 数据采集与分析工作台
 
-桌面版工作台使用[离线模拟数据](docs/source)。默认进入「监测总览」。空库时总览和任务监测保留页面内容，缺失数据以占位符表示；可在「演示设置」中选择「数据导入」或「加载演示数据」，也可从「监测总览」页头导入文件。数据读取期间显示页面模块和加载占位，读取失败可刷新重试。校验通过后核对预览，点「确认导入」合并记录。按监测对象、平台和业务日期范围查看总览、分析表现、巡检差异，打开任务即可核对证据并按需重新解析或补采。
+工作台按品牌、产品、平台和业务日分析模拟 AI 回答。用户可以从提及率追溯到原文和证据，也可以通过巡检找出需要补采或重新解析的任务。首次导入内置样本后，**144 项任务中有 100 项有效完成、44 项待恢复**。
 
-巡检按所选监测对象、平台、业务日期和模拟时点核对任务与报表。没有任务时仍会核对可用报表，两者均为空时提示「当前范围暂无可巡检数据」。演示设置在有可选时点时允许切换。
+[操作手册](docs/product/user-guide.md) · [简要架构回答](docs/architecture/submission.md) · [接口契约](contracts/openapi/web-business/api.json) · [笔试题](docs/source/AI全栈工程师笔试题.md)
 
-## 文件导入
+## 本地启动
 
-选择与 [seed_all.json](docs/source/AI全栈笔试_模拟数据包/seed_all.json) 结构一致的 UTF-8 JSON 离线模拟包，单文件上限 1 MiB。请勿上传真实数据或凭据。九个数组均须提供，行内未知字段会在预览时被拒绝。任务清单应覆盖文件内启用对象、平台和业务日的组合。业务日从任务清单提取，示例包包含 144 项任务、共 619 条记录。
+默认用 [Docker Compose](compose.yaml) 启动 Web、业务服务和 PostgreSQL，无需模型密钥。ChatGPT、Gemini、Perplexity 仅为[模拟数据](docs/source/AI全栈笔试_模拟数据包/README_数据说明.md)中的平台标签。端口仅绑定本机，所有本机用户均可读写数据。请勿导入真实数据或开放公网访问。
 
-校验和预览不写库。格式、文件内部唯一键或关联错误时修正文件再选。确认前可展开「查看跳过明细」按原因筛选。与库内重复、冲突或依赖冲突的记录会跳过，其他记录追加。确认后显示实际新增和跳过数。导入完成后保留当前页面和筛选，页面隐藏旧巡检摘要，原巡检记录仍保留。后续导入保留当前模拟时点，查看更晚的任务时请在「演示设置」切换时点。已有任务和报表按模拟时点和筛选范围展示，无需重新导入。
+准备 JDK 21、Node.js 26.12.1、pnpm 10.32.1、Docker 和 Compose 2.24.4 以上。首次下载依赖和镜像需要联网。启动 Docker 后，从仓库根目录操作。
 
-导入确认后，九类业务记录分别存入对应的表。后续合并从这些表读取已导入的记录，保留每次操作的回执。重新解析和补采产生的记录单独按演示代次管理。详见[数据模型](docs/architecture/data-model.md)。
+**首次启动请使用新卷。** Flyway 会执行 [V1 初始化脚本](services/business-service/src/main/resources/db/migration/V1__init.sql)。旧 V1–V14 迁移历史与当前基线不兼容，已有环境请先核对[升级与恢复](docs/architecture/data-model.md#升级与恢复)。
 
-## 可选的模型接入
+1. 参照 [.env.example](.env.example) 创建私有的 `.env`，将占位值替换为随机口令。同一数据库卷沿用原口令。保留已有配置，勿提交该文件。
 
-任务详情支持对一条已核准的内置回答选择 Live。默认关闭，离线演示、导入、补采和普通队列均无需密钥。服务端使用 Spring AI，首版支持 Chat Completions 兼容服务。通过 `AI_BASE_URL`、`AI_MODEL` 和 `AI_API_KEY` 切换目标，默认请求时限 60 秒、输出上限 5000 Token、并发 1、自动重试 0。
+   ```dotenv
+   DB_PASSWORD=replace_with_a_unique_local_password
+   PG_PORT=55432
+   API_PORT=8080
+   WEB_PORT=3000
+   AI_LIVE_ENABLED=false
+   ```
 
-启用前按[接入说明](docs/architecture/spring-ai-live.md#准备单次授权)核对数据去向、费用和单次授权。仅配置密钥或点击页面不会授予外发权限。真实外发需另行批准。配置失效或调用失败时可查看尝试记录，系统不会自动重发。
+2. 依次执行以下命令。两个镜像只复制构建产物，修改源码后需重新打包对应服务。
 
-## 本地开发（Atlas PostgreSQL）
+   ```bash
+   (cd services/business-service && ./mvnw clean package -DskipTests)
+   (cd apps/web && pnpm install --frozen-lockfile --ignore-scripts && pnpm build)
+   docker compose -p monitor-demo -f compose.yaml up --build --wait
+   ```
 
-**使用已有数据库前先核对[升级与恢复](docs/architecture/data-model.md#升级与恢复)。** 启动业务服务会触发 Flyway。V6 会在事务内重构现有 12 张业务表，移除 `import_batch.catalog` 和重复的整行 JSON。V7 将 16 个来源字段拆为独立列，移除九张表的 `source_meta`。[V8](services/business-service/src/main/resources/db/migration/V8__live_analysis.sql) 增加工作区标识、分析模式和调用记录表，共 13 张业务表。升级前排空工作台队列，存在未完成任务时 V8 会中止。各版本分别提交。须先确认目标库、待迁移版本和操作授权，停止旧服务和 Worker 写入。迁移成功后配套切换业务服务和 Web。以下启动示例不授予迁移权限。
+3. 打开[监测总览](http://127.0.0.1:3000)，在「工作台设置」点「刷新状态」确认 Mock，再选「加载测试数据」→「确认导入」→「完成」。重复导入会跳过已有记录。
 
-使用 JDK 21、Node.js 26.12.1、pnpm 10.32.1、OpenSSH 和 PostgreSQL 客户端。首次配置时参照 [.env.local.example](.env.local.example) 创建仓库根目录的 `.env.local`，权限设为 600。填入经验证的 Atlas SSH 目标和项目专用库口令，按 Bash 赋值规则引用特殊字符。已有配置直接运行以下命令。
+使用结束后运行 `docker compose -p monitor-demo -f compose.yaml down`，保留数据库卷。端口冲突、启动排查和宿主机调试见[本地运行说明](docs/architecture/operations.md#本地开发与排查)。
 
-```bash
-scripts/dev.sh
-```
+## 查看指标与处理异常
 
-脚本通过 SSH 将本机 55433 转发到 Atlas 现有 PostgreSQL 的 5432，核对库名和用户名均为 `ai_monitor_workbench`，随后由 Spring Boot 执行待应用的 Flyway 迁移。仅连接已获准迁移的专用开发库。启动过程不调用 Docker。访问[前端](http://127.0.0.1:3000)和[后端就绪检查](http://127.0.0.1:8080/actuator/health/readiness)。按 Ctrl+C 停止本机进程和隧道，保留远端数据。端口可在本地配置中调整。
+在总览选择监测对象、平台和业务日期，点击指标可核对回答。到[任务监测](http://127.0.0.1:3000/tasks)点「运行巡检」，打开待恢复任务，按原因选择补采、重新解析或重试。进度和结果见「执行历史」。
 
-## 清空专用开发库
+每个 `(asset_id, platform, business_date)` 只计一次，取观察时点最新通过校验的版本。首次导入时，完成率为 100 / 144 = 69.44%，提及率为 68 / 100 = 68%。[六阶段统计口径](docs/architecture/data-model.md#一个业务键如何计数)区分执行、采集、分析与有效完成。
 
-仅在确认可永久丢弃全部业务数据后使用。保持已核实的 Atlas 隧道连通，暂停导入、巡检、恢复等写入，等待队列排空并关闭所有工作台标签页。脚本读取根目录 `.env.local`，只连接本机转发端口的 `ai_monitor_workbench` 专用库，不会启动服务或执行迁移。
+## Mock 与 Live
 
-1. 运行 `scripts/reset-db.sh` 只读预览，核对目标、Flyway 安装序号、表名及行数。
-2. 执行预览输出的 `scripts/reset-db.sh --execute <预览指纹>` 命令。目标或行数变化时须重新预览。指纹不能检测行数不变的内容变动。
-3. 确认逐表为零且事务提交后，从新标签页打开根路径，避免旧标签页继续查询已清空的操作回执。要重新加载样本，可在演示设置中确认导入。导入不能恢复原有巡检、操作回执和处理历史。
+- **Mock（默认）** 使用本地规则解析，不调用外部模型，无需密钥。预置分析结果来自导入文件。
+- **Live** 仅支持提供 **OpenAI Chat Completions 兼容接口** 的模型服务。手动重新解析单条回答时，业务服务通过 `POST /chat/completions` 调用所选模型。
 
-脚本动态清空所有非系统 schema 的普通表和分区表，包括后续新增表，仅保留 `public.flyway_schema_history` 迁移记录和表结构。表所属序列重置。遇到外部表、物化视图、锁超时或验空失败会回滚。提交后不可撤销。
+本项目未附可用的模型端点和密钥，V5 的真实调用仍待验证。[旧版评测](docs/architecture/spring-ai-live.md#promptfoo-提示词对比评估)不覆盖 V5。
 
-## 可选的独立 Compose 演示环境
+启用 Live 后，任何可访问工作台的本机用户都能将所选模拟回答的目标名称、问题、原文和来源地址发送到模型服务，可能产生费用。请先确认数据去向和计费方式，禁止发送真实数据、凭据或敏感链接。
 
-需要 JDK 21、Node.js 26.12.1、pnpm 10.32.1、Python 3、Docker 和 Compose 2.24.4 以上。首次构建需联网获取依赖。请从项目根目录运行。
+1. 在私有 `.env` 中设置以下参数。替换服务地址和模型名，填入 HTTPS 服务密钥。地址保留版本段，省略 `/chat/completions`。
 
-```bash
-(cd services/business-service && ./mvnw verify)
-(cd apps/web && pnpm install --frozen-lockfile --ignore-scripts && pnpm build)
-printf '本地数据库口令: '
-read -rs DB_PASSWORD
-export DB_PASSWORD
-docker compose up --build --wait
-```
+   ```dotenv
+   AI_LIVE_ENABLED=true
+   AI_BASE_URL=https://gateway.example/v1
+   AI_MODEL=your-model-name
+   AI_API_KEY=
+   ```
 
-口令使用终端隐藏输入，首次自行设置非空值，后续复用同一个值。请勿把口令写进版本库。访问[本地工作台](http://127.0.0.1:3000)，在「演示设置」中查看和刷新服务状态。仅供本机合成数据演示，无鉴权，所有本机用户均可查看离线原文及操作演示数据。业务服务启动时由 Flyway 升级目标数据库，使用已有数据库前核对备份和[升级边界](docs/architecture/access-boundaries.md#本地演示)。使用 `docker compose down` 停止当前开发栈并保留数据库卷。改动源码后重新构建对应产物。
+2. 等待在途操作结束，再叠加 [Live 配置](compose.live.yaml) 启动业务服务。
 
-本机调试可只启动 `docker compose up -d --wait db`，分别在 services/business-service 运行 `./mvnw spring-boot:run`、apps/web 运行 `pnpm dev`。业务服务继承 DB_PASSWORD，默认地址见 [.env.example](.env.example)。如端口冲突，可调整 PG_PORT、API_PORT 和 WEB_PORT，宿主进程的 DB_URL 和 BUSINESS_URL 需相应调整。
+   ```bash
+   docker compose -p monitor-demo -f compose.yaml -f compose.live.yaml up -d --wait business
+   ```
 
-## 演示路径
+3. 在「工作台设置」确认模型显示「已配置」，这只代表本地配置有效。在任务详情选择回答和 Live，点「重新解析」。提交后选择器回到 Mock。超时先查执行历史，避免重复计费。
+4. 关闭 Live 时，等队列排空，将 `AI_LIVE_ENABLED` 改回 `false`，执行 `docker compose -p monitor-demo -f compose.yaml up -d --wait business` 并刷新状态确认。更多参数、升级注意事项和校验规则见 [Spring AI 接入说明](docs/architecture/spring-ai-live.md)。
 
-1. 在首次导入后的默认时点查看 144 项任务和 100 项有效结果。监测对象来自当前数据包，选择品牌会包含旗下产品。
-2. 选择业务日期 2026-10-11 至 2026-10-12，核对 72 项任务及 51 项有效结果。总览显示提及、推荐、趋势、平台和值得关注的提问。展开「更多指标」，从「引用覆盖率」查看引用来源。起止同日查单日，清空日期回到全部可见业务日。
-3. 重置筛选后进入[任务监测](http://127.0.0.1:3000/tasks)，运行巡检，查看 44 项待恢复和 5 组报表差异。打开任务核对回答、证据和执行历史。按[验收基线](docs/product/workbench-features.md#验收基线与待定口径)完成指定两项恢复后，当前待恢复为 42 项。在相同范围和时点查看原巡检，仍能看到当时的 44 项。升级前仅保留摘要的巡检会提示无法还原当时的明细。
-4. 在「演示设置」中切换时点或模拟故障。默认演示仅使用 Mock，无外部模型调用。
+## 技术选型与取舍
 
-## 验证
+本机演示优先考虑离线可用、结果可追溯和任务可恢复。以「重新解析」为例，用户提交命令后即可查看受理回执，后台再执行解析。只有通过校验的结果才参与统计。
 
-开发时按本次改动选测。以下示例只检查日期选择器涉及的 Web 行为。
+| 技术选择 | 为什么适合这个工作台 | 代价与取舍 |
+| --- | --- | --- |
+| [React、TypeScript、Semi Design](apps/web/package.json) | 总览和任务页共享筛选条件与任务类型，复用表格、选择器和抽屉，方便从指标下钻到原文。 | 密集表格在窄屏上仍需调整布局。组件升级后要复测筛选、抽屉和键盘操作。 |
+| [Next.js 服务端](docs/architecture/web.md) | 浏览器只访问同源接口。Next.js 校验请求、转发给业务服务并检查响应，数据库和模型凭据留在服务端。 | 每次请求多一次转发。排查超时时要区分 Web 转发、业务处理和后台任务耗时。 |
+| [OpenAPI 与 TypeScript 类型生成](contracts/openapi/web-business/README.md) | 同一份契约生成前端类型和运行时校验所需的结构，减少两端各自维护字段造成的偏差。 | 严格校验可能拒绝新增的响应字段。改动接口时需同步更新契约、生成文件和消费方，并验证实际请求。 |
+| [Java 21、Spring Boot 模块化单体](docs/architecture/overview.md) | 监测、分析、巡检和工作台按职责分开。一次命令可以在同一事务中登记尝试、保存回执并入队，避免只写成功一部分。 | API 与 Worker 共享进程资源。若压测显示后台解析拖慢查询，优先考虑将 Worker 独立部署。 |
+| [PostgreSQL、Flyway](docs/architecture/data-model.md) | 用唯一约束和外键维护任务、采集和分析版本的关系。保留历次尝试，便于核对首次有效时间和报表差异。Flyway 管理建表与升级脚本。 | 历史版本会增加存储和查询开销。数据量增长后，先检查慢查询和索引，再评估按业务日分区。 |
+| [PostgreSQL 持久化队列](docs/architecture/audit-recovery.md) | 任务与业务记录存入同一数据库，省去独立消息服务。Worker 用 `SKIP LOCKED` 跳过已锁定的任务，写回时校验租约，防止过期执行覆盖新结果。 | 轮询会持续访问数据库。先观察最老任务等待时间、积压量和锁等待，确认领取任务成为瓶颈后再评估独立消息队列。 |
+| [本地 Mock 与 Spring AI Live](docs/architecture/spring-ai-live.md) | Mock 便于离线复现。手动选择 Live 可用同一条原文对照模型结果，两种模式都要校验证据和引用。 | Mock 规则难以判断复杂语义。Live 目前仅支持 Chat Completions 兼容协议，该协议支持最广，没有实现response协议。 |
+| [Docker Compose](compose.yaml) | 将 Web、业务服务和数据库放在同一份配置中，便于在本机复现运行环境。 | 本机需安装 Docker，并提前构建前后端产物。当前部署未覆盖多机容灾和自动扩缩容。 |
 
-```bash
-scripts/verify.sh plan --paths apps/web/src/shared/ui/DateRangePicker.tsx
-scripts/verify.sh check --paths apps/web/src/shared/ui/DateRangePicker.tsx
-```
+## 完成范围
 
-有 HEAD 且没有无关改动时可用 `scripts/verify.sh check` 自动识别变更。首次提交前用 `--paths` 列出本次文件。有 HEAD 时也可指定目录，只选目录内的变更。并行开发时限定本次范围。预览不执行测试。组件诊断入口有 `docs`、`web`、`backend`，跨端契约用 `contract`，初始化验收或完整回归用 `full`。
+- **已实现** 离线导入与持久化、筛选与指标对比、任务和版本溯源、异步解析、巡检、补采与重试、报表重算与修正记录。详见[功能清单](docs/product/workbench-features.md)。
+- **未实施**
+  - **手动录入** 暂不支持在页面逐条录入数据。当前可一键导入内置样本或上传自定义 JSON 模拟包。
+  - **独立识别引用来源** 由于 Mock 数据的引用判定规则尚不明确，当前 Mock 解析仅在回答正文出现完整采集地址时，直接将该地址作为分析引用，不提取其他链接。
 
-只有浏览器检查需要 Chromium，可在 `apps/web` 中运行 `pnpm exec playwright install chromium`。侧栏专项用本地 Web 测试数据，真实链路用独立临时 Compose 栈。检查结果见 `.quality/runs/<id>/result.json`。各入口的覆盖和局限见[本地验证](docs/architecture/overview.md#本地验证)。
+## AI 工具与人工检查
 
-## 项目入口
+Codex 辅助拆解需求、编写前后端代码和自动化用例、核对样本及整理文档。人工复核情况待确认。
 
-- [产品概览](docs/product/product-overview.md)与[需求分析](docs/AI数据采集与分析工作台需求分析.md)描述目标与验收口径。
-- [架构与验证](docs/architecture/overview.md)区分当前实现与首版设计，按职能说明[前端架构](docs/architecture/web.md)、[后端包结构](docs/architecture/business-service.md)和[数据归属](docs/architecture/data-model.md)。本地部署依据见[建项决定](docs/adr/0001-local-workspace.md)。
-- [Spring AI 接入方案](docs/architecture/spring-ai-live.md)和[架构提案 0004](docs/adr/0004-spring-ai-live.md)说明如何通过通用配置切换对话模型、按需扩展协议并重新解析单条回答。首个适配器采用 Chat Completions 兼容协议。默认演示保留 Mock。
-- [OpenAPI 源文件](contracts/openapi/web-business/README.md)按领域维护。在 apps/web 中运行 `pnpm generate` 同步[单文件契约](contracts/openapi/web-business/api.json)、类型与运行时定义，用 `pnpm contract` 检查引用和生成漂移。
-- 本次使用 AI 辅助整理需求、实现工作台和自动化检查。人工复核、业务演示与 Live 验证仍待完成。
+- **证据与引用** 对照 [Evidence.java](services/business-service/src/main/java/com/japhy/demo/analysis/domain/Evidence.java) 和[样本](docs/source/AI全栈笔试_模拟数据包/seed_all.json)，逐字核对 P007 的证据，检查 B002 的引用是否能追溯到对应采集记录。
+- **恢复与计数** 对照[服务端用例](services/business-service/src/test/java/com/japhy/demo/WorkbenchTest.java)和[浏览器用例](apps/web/e2e/workbench.spec.ts)，检查补采后刷新页面是否保留原失败记录和新尝试，每项任务是否只计一次。
+
+## 验证与文档
+
+启动命令跳过 Java 测试。安装 Python 3 后，在 Git 仓库根运行 `scripts/verify.sh plan` 预览检查范围，再运行 `scripts/verify.sh check`。环境准备、专项检查和完整回归见[本地验证](docs/architecture/overview.md#本地验证)。
+
+- [产品概览](docs/product/product-overview.md) · [需求分析](docs/AI数据采集与分析工作台需求分析.md) · [样本验收基线](docs/product/workbench-features.md#验收基线与待定口径)
+- [架构总览](docs/architecture/overview.md) · [巡检与恢复](docs/architecture/audit-recovery.md) · [OpenAPI 维护与类型生成](contracts/openapi/web-business/README.md)

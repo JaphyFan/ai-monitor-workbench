@@ -10,7 +10,7 @@ test("desktop widths keep the full brand and all four entries together at the to
   const brand = sidebar.getByText("AI 监测工作台");
   const nav = sidebar.getByRole("navigation");
   const entries = nav.locator('a[role="menuitem"], button');
-  await expect(entries).toHaveText(["监测总览", "任务监测", "监测配置", "演示设置"]);
+  await expect(entries).toHaveText(["监测总览", "任务监测", "监测配置", "工作台设置"]);
 
   for (const [width, rail] of [
     [861, 200],
@@ -70,8 +70,8 @@ test("keyboard hints follow the focused item when the sidebar scrolls", async ({
   await page.getByRole("button", { name: "收起侧边栏" }).press("Enter");
   await expect(page.getByRole("complementary")).toHaveCSS("width", "64px");
   for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
-  const item = nav.getByRole("button", { name: "演示设置" });
-  const hint = page.getByRole("tooltip", { name: "演示设置" });
+  const item = nav.getByRole("button", { name: "工作台设置" });
+  const hint = page.getByRole("tooltip", { name: "工作台设置" });
   await expect(item).toBeFocused();
   await expect(hint).toBeInViewport({ ratio: 1 });
   const row = await item.boundingBox();
@@ -110,7 +110,7 @@ test("desktop toggle follows the right edge and remembers the layout", async ({ 
     { times: 1 },
   );
   await page.reload({ waitUntil: "commit" });
-  const settings = sidebar.getByRole("button", { name: "演示设置" });
+  const settings = sidebar.getByRole("button", { name: "工作台设置" });
   const entry = sidebar.getByRole("button", { name: "监测配置" });
   try {
     await expect(sidebar).toHaveCSS("width", "64px");
@@ -122,7 +122,7 @@ test("desktop toggle follows the right edge and remembers the layout", async ({ 
       });
     await expect(page.getByRole("group", { name: "筛选范围" })).toBeVisible();
     await expect(page.locator(".scoreBand .score")).toHaveCount(3);
-    await expect(page.getByRole("img", { name: "业务日提及率和推荐率" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "业务日提及率和推荐标记率" })).toBeVisible();
     await expect(page.getByRole("button", { name: "查看全部 — 条" })).toBeVisible();
     const initialStyle = await appearance();
     const position = await settings.boundingBox();
@@ -131,7 +131,7 @@ test("desktop toggle follows the right edge and remembers the layout", async ({ 
     await expect(entry).toBeEnabled();
     expect(await settings.boundingBox()).toEqual(position);
     expect(await appearance()).toEqual(initialStyle);
-    await expect(page.getByText("模拟时点 —")).toBeVisible();
+    await expect(page.getByText("数据截至 —")).toBeVisible();
     await expect(page.getByRole("button", { name: "刷新工作台" })).toHaveAttribute(
       "aria-busy",
       "true",
@@ -171,7 +171,7 @@ test("collapsed navigation shows names on hover and keyboard focus", async ({ pa
   await expect(nav.getByRole("button", { name: "监测配置" })).toBeEnabled();
   await page.getByRole("button", { name: "收起侧边栏" }).press("Enter");
   await expect(page.getByRole("complementary")).toHaveCSS("width", "64px");
-  for (const name of ["监测总览", "任务监测", "监测配置", "演示设置"]) {
+  for (const name of ["监测总览", "任务监测", "监测配置", "工作台设置"]) {
     const item = nav.getByLabel(name, { exact: true });
     const label = page.getByRole("tooltip", { name, exact: true });
     await expect(item).toBeInViewport();
@@ -252,7 +252,7 @@ test("empty workspace keeps both pages interactive across viewport sizes", async
         revision: 0,
       });
       return route.fulfill({
-        json: { success: true, message: "当前范围暂无可巡检数据", scanId: "" },
+        json: { success: true, message: "当前时点暂无可巡检数据", scanId: "" },
       });
     }
     return route.fulfill({
@@ -275,24 +275,18 @@ test("empty workspace keeps both pages interactive across viewport sizes", async
   for (const name of ["监测总览", "任务监测"]) {
     if (name === "任务监测") await page.getByRole("menuitem", { name }).click();
     await expect(main.getByText(name, { exact: true })).toBeVisible();
-    const upload = main.getByRole("button", { name: "数据导入" });
-    if (name === "监测总览") {
-      await expect(upload).toBeEnabled();
-      await upload.click();
-      const dialog = page.getByRole("dialog", { name: "数据导入" });
-      await expect(dialog).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
-    } else {
-      await expect(upload).toHaveCount(0);
-    }
+    await expect(main.getByRole("button", { name: "数据导入" })).toHaveCount(0);
     await main.getByRole("button", { name: "全部业务日" }).click();
-    await expect(page.getByRole("dialog", { name: "业务日期范围" })).toBeVisible();
+    const range = page.getByRole("dialog", { name: "业务日期范围" });
+    await expect(range).toBeVisible();
+    await expect(range.getByRole("grid")).toHaveCount(2);
+    await expect(range.locator(".semi-datepicker-month-grid")).toHaveCSS("display", "flex");
+    await expect(range.getByLabel("开始日期")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     if (name === "任务监测") {
       await main.getByRole("button", { name: "运行巡检" }).click();
-      await expect(main.getByText(/当前范围暂无可巡检数据/)).toBeVisible();
+      await expect(main.getByText(/当前时点暂无可巡检数据/)).toBeVisible();
       await main.getByRole("button", { name: "关闭提示" }).click();
     }
     for (const width of [390, 861, 1280, 1440]) {
@@ -300,6 +294,12 @@ test("empty workspace keeps both pages interactive across viewport sizes", async
       await expect(
         main.getByText(name === "监测总览" ? "暂无趋势数据" : "当前范围暂无任务", { exact: true }),
       ).toBeVisible();
+      if (width === 390) {
+        await main.getByRole("button", { name: "全部业务日" }).click();
+        await expect(range.getByRole("button", { name: "应用范围" })).toBeInViewport();
+        await expect(range.locator(".rangePanel")).toBeInViewport({ ratio: 0.99 });
+        await range.getByRole("button", { name: "取消" }).click();
+      }
       if (name === "任务监测" && width >= 1280) {
         const lines = await main
           .locator(".stages b")
@@ -314,10 +314,12 @@ test("empty workspace keeps both pages interactive across viewport sizes", async
         .toBeLessThanOrEqual(width);
     }
   }
-  await page.getByRole("button", { name: "演示设置" }).click();
-  const settings = page.getByRole("dialog", { name: "演示设置" });
+  await page.getByRole("button", { name: "工作台设置" }).click();
+  const settings = page.getByRole("dialog", { name: "工作台设置" });
   await settings.getByRole("button", { name: "数据导入" }).click();
   await expect(page.getByRole("dialog", { name: "数据导入" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "工作台设置" })).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -376,8 +378,8 @@ test("task settings reopen an active import without a second confirmation", asyn
   });
   await page.goto("/tasks");
   const openImport = async () => {
-    await page.getByRole("button", { name: "演示设置" }).click();
-    const settings = page.getByRole("dialog", { name: "演示设置" });
+    await page.getByRole("button", { name: "工作台设置" }).click();
+    const settings = page.getByRole("dialog", { name: "工作台设置" });
     await settings.getByRole("button", { name: "数据导入" }).click();
   };
   await openImport();
@@ -403,7 +405,7 @@ test("task settings reopen an active import without a second confirmation", asyn
   expect(confirmations).toBe(1);
 });
 
-test("a denied Live reparse refreshes permissions without resending on a narrow screen", async ({
+test("an unavailable Live reparse refreshes configuration without resending on a narrow screen", async ({
   page,
 }) => {
   const row = {
@@ -431,7 +433,6 @@ test("a denied Live reparse refreshes permissions without resending on a narrow 
         analysisMode: "live",
         task: row.key,
         capture: "C1",
-        fail: false,
       });
       return route.fulfill({ status: 403, json: { code: "LIVE_NOT_ALLOWED" } });
     }
@@ -439,12 +440,19 @@ test("a denied Live reparse refreshes permissions without resending on a narrow 
       return route.fulfill({
         json: {
           row,
-          captures: [{ capture_id: "C1", raw_answer: "示例".repeat(256), payload_valid: true }],
+          captures: [
+            {
+              capture_id: "C1",
+              captured_at: "2026-10-10T09:00",
+              raw_answer: "示例".repeat(256),
+              payload_valid: true,
+            },
+          ],
           versions: [],
           attempts: [],
           invocations: [],
           liveOptions: [
-            { captureId: "C1", allowed: !writes, reason: writes ? "授权已过期。" : "" },
+            { captureId: "C1", allowed: !writes, reason: writes ? "模型配置已变化。" : "" },
           ],
         },
       });
@@ -477,9 +485,9 @@ test("a denied Live reparse refreshes permissions without resending on a narrow 
   await expect(drawer.getByText(/可能产生费用/)).toBeVisible();
   await expect(parse).toBeInViewport({ ratio: 1 });
   await parse.click();
-  await expect(drawer.getByText(/Live 解析未获授权/)).toBeVisible();
+  await expect(drawer.getByText(/Live 解析暂不可用/)).toBeVisible();
   await drawer.getByRole("button", { name: "查询操作状态" }).click();
-  await expect(drawer.getByText(/授权已过期/)).toBeVisible();
+  await expect(drawer.getByText(/模型配置已变化/)).toBeVisible();
   await expect(parse).toBeDisabled();
   expect(writes).toBe(1);
   expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -532,7 +540,7 @@ test("read failures show one recovery action and never replace data with blank p
     if (path === "/") await retry.click();
     const section = main.getByRole("heading", { name: path === "/" ? "平台表现" : "任务列表" });
     await expect(section).toBeVisible();
-    await expect(main.getByText(/模拟时点 2026/)).toBeVisible({ timeout: 8000 });
+    await expect(main.getByText(/数据截至 2026/)).toBeVisible({ timeout: 8000 });
     if (path === "/tasks") expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
     if (path === "/") await expect(main.getByRole("button", { name: "收起指标" })).toBeVisible();
     else await expect(main.getByRole("searchbox", { name: "搜索任务" })).toHaveValue("保留内容");
@@ -546,6 +554,47 @@ test("read failures show one recovery action and never replace data with blank p
       expect(await bar.evaluate((element) => element.clientHeight)).toBe(initialHeight);
     await expect(section).toBeVisible();
   }
+});
+
+test("business dates follow the simulated day and persist across both pages", async ({ page }) => {
+  await page.route("**/api/workbench*", (route) =>
+    route.fulfill({
+      json: {
+        hasData: false,
+        revision: 0,
+        busy: false,
+        at: "2026-10-12T09:00",
+        moments: [],
+        dates: [],
+        assets: [],
+        intents: [],
+        sources: [],
+        rows: [],
+      },
+    }),
+  );
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const button = (name: string) => main.getByRole("button", { name, exact: true });
+  await button("全部业务日").click();
+  const range = page.getByRole("dialog", { name: "业务日期范围" });
+  await range.getByRole("button", { name: "近7天" }).click();
+  await expect(range.getByLabel("开始日期")).toHaveValue("2026-10-06");
+  await range.getByRole("button", { name: "应用范围" }).click();
+  await expect(page).toHaveURL(/from=2026-10-06&to=2026-10-12/);
+  await page.getByRole("menuitem", { name: "任务监测" }).click();
+  await button("2026-10-06 至 2026-10-12").click();
+  await range.getByRole("button", { name: "全部日期" }).click();
+  await range.getByRole("gridcell", { name: "2026-10-10" }).click();
+  await range.getByRole("gridcell", { name: "2026-10-11" }).click();
+  await range.getByRole("button", { name: "应用范围" }).click();
+  await expect(page).toHaveURL(/from=2026-10-10&to=2026-10-11/);
+  await button("2026-10-10 至 2026-10-11").click();
+  await range.getByRole("button", { name: "清空日期" }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await page.getByRole("menuitem", { name: "监测总览" }).click();
+  await expect(main.getByRole("heading", { name: "监测总览" })).toBeVisible();
+  await expect(button("全部业务日")).toBeVisible();
 });
 
 test("configured empty data, zero results and successful data share interactive views", async ({
@@ -580,6 +629,27 @@ test("configured empty data, zero results and successful data share interactive 
   };
   let hasData = false;
   let failScan = true;
+  const run = {
+    id: "8b363d6b-b2b2-4192-abc0-ec2fda8262ec",
+    createdAt: "2026-10-12T01:01:00Z",
+    manual: true,
+    total: 2,
+    time: "2026-10-12T09:00",
+    missing: 0,
+    differenceCount: 0,
+  };
+  const scan = {
+    scope: "all",
+    total: run.total,
+    time: run.time,
+    missing: run.missing,
+    issues: [],
+    duplicates: 0,
+    evidence: 0,
+    citations: 0,
+    checked: 1,
+    differences: [],
+  };
   await page.route("**/api/workbench*", (route) => {
     const req = route.request();
     if (req.method() === "POST") {
@@ -587,11 +657,20 @@ test("configured empty data, zero results and successful data share interactive 
       return route.fulfill({
         json: failScan
           ? { success: false, message: "巡检失败，请重试", scanId: "" }
-          : { success: true, message: "巡检完成", scanId: "ok" },
+          : { success: true, message: "巡检完成", scanId: run.id },
       });
     }
     const params = new URL(req.url()).searchParams;
-    const rows = hasData && !params.get("platform") ? [row] : [];
+    const history = params.get("history");
+    if (history !== null) {
+      if (history) expect(history).toBe(run.id);
+      return route.fulfill({ json: failScan ? [] : [{ ...run, scan: history ? scan : null }] });
+    }
+    // The dashboard shows a trend only when tasks span multiple business days.
+    const rows =
+      hasData && !params.get("platform")
+        ? [row, { ...row, key: "B|Gemini|2026-10-11", day: "2026-10-11" }]
+        : [];
     return route.fulfill({
       json: {
         hasData,
@@ -615,37 +694,31 @@ test("configured empty data, zero results and successful data share interactive 
         ],
         intents: [{ intent_id: "Q", asset_id: "B", question: "如何选择合适的产品？".repeat(8) }],
         rows,
-        scan:
-          params.get("scanId") === "ok"
-            ? {
-                total: 1,
-                time: "2026-10-12T09:00",
-                missing: 0,
-                issues: [],
-                duplicates: 0,
-                evidence: 0,
-                citations: 0,
-                checked: 1,
-                differences: [],
-              }
-            : null,
+        scan: params.get("scanId") === run.id ? scan : null,
       },
     });
   });
   await page.goto("/");
   const main = page.getByRole("main");
   const button = (name: string) => main.getByRole("button", { name, exact: true });
-  await expect(button("筛选平台 ChatGPT")).toBeVisible();
-  await expect(main.locator(".trend")).toContainText("10-10");
+  await expect(main.getByText("暂无平台数据")).toBeVisible();
+  await expect(main.getByText("暂无趋势数据")).toBeVisible();
+  await expect(button("筛选平台 ChatGPT")).toHaveCount(0);
+  await expect(main.locator(".trend")).not.toContainText("10-10");
   await expect(main.locator(".trend circle")).toHaveCount(0);
   await button("查看全部 — 条").click();
   await expect(page.getByRole("dialog")).toContainText("共 — 个提问");
   await page.keyboard.press("Escape");
   await button("更多指标").click();
-  await main.locator("button.score").filter({ hasText: "引用覆盖率" }).click();
+  await main.locator("button.score").filter({ hasText: "分析引用覆盖率" }).click();
   await expect(page.getByRole("dialog")).toContainText("暂无引用域名");
   await page.keyboard.press("Escape");
   hasData = true;
+  await button("刷新工作台").click();
+  await expect(button("筛选平台 ChatGPT")).toBeVisible();
+  await expect(main.locator(".trend")).toContainText("10-10");
+  await expect(main.locator(".trend")).toContainText("10-11");
+  await expect(main.locator(".trend circle")).toHaveCount(4);
   await button("筛选平台 ChatGPT").click();
   await expect(main.getByText("筛选范围内无任务")).toBeVisible();
   await expect(button("查看全部 0 条")).toBeVisible();
@@ -654,29 +727,146 @@ test("configured empty data, zero results and successful data share interactive 
   await expect(main.locator(".score").first()).toContainText("0%");
   const guide = page.getByRole("dialog", { name: "指标说明" });
   await button("指标说明").click();
-  await expect(guide).toContainText("提及目标的有效回答 ÷ 全部有效回答");
-  await expect(guide).not.toContainText(/[0-9%=]/);
+  await expect(guide).toContainText("提及目标的有效回答数 ÷ 全部有效回答数");
+  await expect(guide).toContainText("T+2 09:00");
+  await expect(guide).not.toContainText(/\d+\s*\/\s*\d+|\d+\s*[项条]|\d+\.\d+%/);
   await page.keyboard.press("Escape");
   await page.getByRole("menuitem", { name: "任务监测" }).click();
-  await expect(main.locator("button.taskRow")).toHaveCount(1);
+  await expect(main.locator("button.taskRow")).toHaveCount(2);
   await expect(button("数据导入")).toHaveCount(0);
   await button("运行巡检").click();
   await expect(main.getByText("本次巡检失败")).toBeVisible();
+  const history = page.getByRole("dialog", { name: "巡检执行历史" });
+  await button("历史记录").click();
+  await expect(history).toContainText("暂无已完成的巡检记录");
+  await page.keyboard.press("Escape");
   failScan = false;
   await button("运行巡检").click();
-  await expect(main.getByText("已巡检 1 项")).toBeVisible();
+  await expect(main.getByText("已巡检 2 项")).toBeVisible();
   await button("报表差异 0 组").click();
   await expect(main.getByText("报表与明细一致。")).toBeVisible();
   await main.getByRole("searchbox", { name: "搜索任务" }).fill("未命中");
   await button("清空搜索").click();
-  await expect(main.locator("button.taskRow")).toHaveCount(1);
+  await expect(main.locator("button.taskRow")).toHaveCount(2);
   await page.setViewportSize({ width: 390, height: 844 });
+  await button("历史记录").click();
+  const inspectRun = history.getByRole("button", { name: "查看明细" });
+  await expect(inspectRun).toBeInViewport();
+  await inspectRun.click();
+  await expect(history).toContainText("本次巡检未发现任务问题或告警。");
+  await history.getByRole("button", { name: "返回执行列表" }).click();
+  await expect(inspectRun).toBeVisible();
+  await expect(history.getByRole("button", { name: "关闭" })).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(history).toHaveCount(0);
+  await expect(button("历史记录")).toBeFocused();
   await button("指标说明").click();
   await expect(guide).toContainText("有效完成任务数 ÷ 应有任务数");
-  await expect(guide).not.toContainText(/[0-9%=]/);
+  await expect(guide).toContainText("T+2 09:00");
+  await expect(guide).not.toContainText(/\d+\s*\/\s*\d+|\d+\s*[项条]|\d+\.\d+%/);
   await page.keyboard.press("Escape");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
+});
+
+test("task feedback stays in the drawer without moving the answer", async ({ page }) => {
+  let busy = true;
+  await page.route("**/api/workbench*", (route) => {
+    const row = {
+      key: "B|Gemini|2026-10-10",
+      asset: "B",
+      platform: "Gemini",
+      day: "2026-10-10",
+      state: busy ? "parsing" : "completed",
+      busy,
+      attempts: 2,
+      warnings: [],
+      action: "parse",
+      capture: "C1",
+      version: busy ? 1 : 2,
+      effective: true,
+      mentioned: true,
+    };
+    if (new URL(route.request().url()).searchParams.has("task")) {
+      return route.fulfill({
+        json: {
+          row,
+          captures: [
+            {
+              capture_id: "C1",
+              captured_at: "2026-10-10T09:00",
+              raw_answer: "示例".repeat(512),
+              payload_valid: true,
+            },
+          ],
+          versions: Array.from({ length: row.version }, (_, index) => ({
+            problem: "",
+            value: {
+              result_version: index + 1,
+              capture_id: row.capture,
+              model_mode: "mock",
+              analyzed_at: "2026-10-12T09:00",
+              brand_mentioned: true,
+              recommended: false,
+              summary: "提及示例",
+              evidence_text: "示例",
+              citation_urls: [],
+              risk_flags: [],
+            },
+          })),
+          attempts: [
+            {
+              attempt_id: "A2",
+              attempt_code: "ATT-0001-02",
+              action: "parse",
+              state: row.state,
+              queued_at: "2026-10-12T09:00",
+              before_state: "有效完成",
+            },
+          ],
+          invocations: [],
+          liveOptions: [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        hasData: true,
+        revision: row.version,
+        busy,
+        at: "2026-10-12T09:00",
+        moments: [],
+        dates: [row.day],
+        sources: [],
+        assets: [],
+        intents: [],
+        rows: [row],
+        scan: null,
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/tasks");
+  await page.locator("button.taskRow").click();
+  const drawer = page.getByRole("dialog", { name: "任务详情" });
+  await expect(drawer.getByLabel("处理进度")).toBeInViewport({ ratio: 1 });
+  busy = false;
+  const notice = drawer.locator(".notice");
+  await expect(notice).toHaveText(/复核成功，V2 已生效/);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    const bounds = await drawer.boundingBox();
+    const box = await notice.boundingBox();
+    if (!bounds || !box) throw new Error("Missing task feedback");
+    expect(Math.abs(box.x + box.width / 2 - bounds.x - bounds.width / 2)).toBeLessThan(2);
+    expect(box.y - bounds.y).toBeLessThan(100);
+  }
+  const answer = drawer.getByText("回答与分析");
+  const before = await answer.boundingBox();
+  await notice.getByRole("button", { name: "关闭提示" }).click();
+  await expect(notice).toBeHidden();
+  expect(await answer.boundingBox()).toEqual(before);
 });

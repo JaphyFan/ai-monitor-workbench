@@ -7,8 +7,8 @@ import { localRequest } from "@/shared/api/validation";
 export async function queryStatus() {
   if (!localRequest(await headers(), true)) return null;
   try {
-    const { pending, mode, liveState, liveModel } = await readStatus();
-    return { pending, mode, liveState, liveModel };
+    const { pending, mode, liveState, liveModel, liveIssue } = await readStatus();
+    return { pending, mode, liveState, liveModel, liveIssue };
   } catch {
     return null;
   }

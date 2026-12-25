@@ -4,7 +4,7 @@
   "properties": {
     "summary": {
       "type": "string",
-      "description": "简洁、客观的中文分析摘要，说明目标提及情况、推荐情况及必要依据。"
+      "description": "简洁、客观的中文分析摘要，说明目标提及情况、推荐情况及必要依据，有风险提示时逐项说明涉及的对象或通用场景及核验事项。"
     },
     "brand_mentioned": {
       "type": "boolean",
@@ -16,22 +16,23 @@
     },
     "evidence_text": {
       "type": "string",
-      "description": "支持分析结论的连续原文。仅在无法形成有效分析草稿时允许为空字符串。"
+      "description": "支持分析结论的连续原文，有风险提示时包含风险及其归属依据。仅在无法形成有效分析草稿时允许为空字符串。"
     },
     "citation_urls": {
       "type": "array",
-      "description": "回答实际引用且与本次来源地址完全一致的链接，没有引用时为空数组。",
+      "description": "实际使用的采集来源或回答原文中的完整链接，去重，无引用时为空数组。",
       "items": {
         "type": "string"
       }
     },
     "risk_flags": {
       "type": "array",
-      "description": "回答正文明确表达的风险标记，没有风险时为空数组。",
+      "description": "needs_verification 表示回答中有影响选择或使用的风险提示，涵盖目标、通用场景及其他对象，review_required 表示分析结论有歧义，分别判断，不得重复。",
       "items": {
         "type": "string",
         "enum": [
-          "needs_verification"
+          "needs_verification",
+          "review_required"
         ]
       }
     }

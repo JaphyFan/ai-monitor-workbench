@@ -27,7 +27,7 @@ final class ImportReader {
         catch (tools.jackson.core.JacksonException e) {
             throw new IllegalArgumentException("JSON 格式错误，请检查语法和重复字段");
         }
-        require(root.isObject() && root.size()==9,"请提供包含九类数据的完整 seed_all.json 文件");
+        require(root.isObject() && root.size()==9,"请提供包含九类数据的完整 JSON 文件");
         var input=new Input(rows(root,"connectors",Source.class),rows(root,"assets",Asset.class),
                 rows(root,"intents",Intent.class),rows(root,"expected_tasks",Task.class),
                 rows(root,"task_attempts",Attempt.class),rows(root,"collection_records",Capture.class),
@@ -95,7 +95,7 @@ final class ImportReader {
         }
         return Map.copyOf(result);
     }
-    private static final Set<String> RUNTIME=Set.of("action","before_state","after_state","capture_id","result_version");
+    private static final Set<String> RUNTIME=Set.of("attempt_code","action","before_state","after_state","capture_id","result_version");
     private static <T> List<T> rows(JsonNode root,String section,Class<T> type) {
         var array=root.path(section);
         require(array.isArray(),section+" 应为数组");
@@ -110,12 +110,12 @@ final class ImportReader {
         for(var row:array) {
             var label=section+" 第 "+(result.size()+1)+" 项";
             require(row.isObject(),label+" 应为对象");
-            require(allowed.containsAll(row.propertyNames()),label+" 包含未知字段，请按样本格式修正");
+            require(allowed.containsAll(row.propertyNames()),label+" 包含未知字段，请按导入格式修正");
             for(var field:fields) {
                 String key=field.getName();
                 var v=row.path(key);
                 if(type==Attempt.class && RUNTIME.contains(key)) {
-                    require(v.isMissingNode() || v.isNull(),label+" 不能填写运行状态 "+key);
+                    require(v.isMissingNode(),label+" 不能包含系统生成字段 "+key);
                     continue;
                 }
                 Class<?> t=field.getType();

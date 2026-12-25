@@ -8,6 +8,7 @@ import com.japhy.demo.analysis.domain.Evidence;
 import com.japhy.demo.monitoring.Monitoring;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -18,10 +19,12 @@ public class ReplayService {
     private final WorkPort jobs;
     private final TransactionTemplate transactions;
     private final AnalysisProviderRouter providers;
+    private final ApplicationEventPublisher events;
     private final AtomicBoolean occupied = new AtomicBoolean();
 
     public ReplayService(Monitoring monitoring, WorkPort jobs, TransactionTemplate transactions,
-                         AnalysisProviderRouter providers) {
+                         AnalysisProviderRouter providers, ApplicationEventPublisher events) {
+        this.events = events;
         this.monitoring = monitoring;
         this.jobs = jobs;
         this.transactions = transactions;
@@ -29,6 +32,8 @@ public class ReplayService {
     }
 
     private record Step(Lease lease, Call call, Attempt attempt, Task task, Capture capture, Batch batch) {}
+
+    public long pending() { return jobs.pending(); }
 
     public void poll() {
         if (!occupied.compareAndSet(false,true)) return;
@@ -59,7 +64,7 @@ public class ReplayService {
                 fail(step,"OUTCOME_UNKNOWN");
             } else if (!step.batch().at().equals(step.call().observedAt())) {
                 fail(step,"WORKSPACE_CHANGED");
-            } else if (lease.attempt()>8 || (lease.fail() && !"queued".equals(phase))) {
+            } else if (lease.attempt()>8) {
                 fail(step,"collecting".equals(phase) ? "COLLECTION_TIMEOUT" : "MODEL_TIMEOUT");
             } else switch (phase) {
                 case "queued" -> next(step,"parse".equals(step.attempt().action()) ? "parsing" : "collecting");
@@ -72,7 +77,7 @@ public class ReplayService {
                     else if (jobs.nextVersion(step.task().task_key())>LAST_VERSION) fail(step,"VERSION_LIMIT");
                     else if (lease.live()) {
                         try {
-                            var live = providers.authorized(step.call().binding(),step.capture(),providers.input(step.capture()));
+                            var live = providers.resolve(step.call().binding(),step.capture(),providers.input(step.capture()));
                             jobs.reserve(lease,live.requestTimeout());
                             return step;
                         } catch (Playback.NotAllowed denied) {
@@ -95,12 +100,12 @@ public class ReplayService {
         long start = System.nanoTime();
         AnalysisOutcome result;
         try {
-            var live = providers.authorized(send.call().binding(),send.capture(),input);
+            var live = providers.resolve(send.call().binding(),send.capture(),input);
             if (!jobs.maySend(send.lease(),live.requestTimeout())) {
                 result = unknown();
             } else {
                 start = System.nanoTime();
-                result = providers.invoke(send.call().binding(),input);
+                result = live.analyze(input);
                 if (System.nanoTime() - start >= live.requestTimeout().toNanos()) result = unknown();
             }
         } catch (Playback.NotAllowed revoked) {
@@ -144,12 +149,15 @@ public class ReplayService {
         var lease = step.lease();
         var result = new Result("RESULT-"+lease.operation(),step.task().task_key(),step.capture().capture_id(),
                 lease.mode(),draft.brandMentioned(),draft.recommended(),draft.citationUrls(),draft.evidenceText(),
-                draft.summary(),draft.riskFlags(),step.batch().at(),version);
-        String error = Evidence.check(step.capture(),result);
-        jobs.save(result,step.batch().generation(),error,step.call().model());
-        boolean valid = error.isEmpty();
-        monitoring.finish(lease.operation(),error,valid?"有效完成":step.attempt().before_state(),version);
-        jobs.release(lease,valid?"done":"failed",valid?draft.evidenceText():null);
+                draft.summary(),draft.riskFlags(),step.attempt().queued_at(),version);
+        String problem = Evidence.check(step.capture(),result);
+        jobs.save(result,step.batch().generation(),problem,step.call().model());
+        boolean review = Evidence.REVIEW.equals(problem);
+        boolean completed = problem.isEmpty() || review;
+        String after = review ? Evidence.REVIEW : problem.isEmpty() ? "有效完成"
+                : step.attempt().scheduled() ? "分析失败" : step.attempt().before_state();
+        monitoring.finish(lease.operation(),completed ? "" : problem,after,version);
+        releaseFinished(step,completed,completed ? draft.evidenceText() : null);
     }
 
     private void next(Step step, String phase) {
@@ -158,7 +166,12 @@ public class ReplayService {
     }
 
     private void fail(Step step, String error) {
-        monitoring.finish(step.lease().operation(),error,step.attempt().before_state(),null);
-        jobs.release(step.lease(),"failed",null);
+        monitoring.finish(step.lease().operation(),error,step.attempt().scheduled() ? "分析失败" : step.attempt().before_state(),null);
+        releaseFinished(step,false,null);
+    }
+
+    private void releaseFinished(Step step, boolean completed, String evidence) {
+        jobs.release(step.lease(),completed ? "done" : "failed",evidence);
+        if (step.attempt().scheduled()) events.publishEvent(new Playback.ScheduledFinished(step.attempt().queued_at()));
     }
 }

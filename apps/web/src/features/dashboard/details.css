@@ -29,7 +29,7 @@
   background: var(--subtle);
 }
 .metricDrawer .domainHeading {
-  grid-template-columns: 1fr 72px 50px;
+  grid-template-columns: 1fr 82px 50px;
   gap: 10px;
   text-align: right;
 }
@@ -66,7 +66,7 @@
   }
   .metricDrawer .domainLine,
   .metricDrawer .domainHeading {
-    grid-template-columns: minmax(0, 1fr) 66px 48px;
+    grid-template-columns: minmax(0, 1fr) 82px 48px;
   }
   .metricDrawer .domainShare {
     display: none;

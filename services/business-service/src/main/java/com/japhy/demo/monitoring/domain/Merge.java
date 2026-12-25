@@ -129,11 +129,8 @@ public record Merge(Input combined, Input added, List<Skip> skipped) {
 
         private boolean matches(T current, T row) {
             if (!current.equals(row)) return false;
-            // Legacy rows may have no provenance. Only compare fields supplied by both sides.
-            var stored = previous.meta(section, sourceId(row));
-            var supplied = incoming.meta(section, sourceId(row));
-            return supplied.entrySet().stream().allMatch(e -> !stored.containsKey(e.getKey())
-                    || Objects.equals(stored.get(e.getKey()), e.getValue()));
+            String id = sourceId(row);
+            return previous.meta(section, id).equals(incoming.meta(section, id));
         }
 
         Map<String, Map<String, Object>> addedMetadata() {

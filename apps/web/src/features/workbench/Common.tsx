@@ -1,5 +1,19 @@
 import { IconLineChartStroked } from "@douyinfe/semi-icons";
 import type { ReactNode } from "react";
+import { Button } from "@/shared/ui/Controls";
+import { Callout } from "@/shared/ui/Feedback";
+
+export function MissingReceipt({ stopTracking }: { stopTracking: () => void }) {
+  return (
+    <Callout role="alert" tone="warning">
+      未查到原操作回执。结束跟踪不会取消操作，请先核对处理结果，避免重复提交或计费。
+      <Button variant="link" onClick={stopTracking}>
+        结束跟踪并刷新
+      </Button>
+    </Callout>
+  );
+}
+
 export function Platform({ name }: { name: string }) {
   return (
     <span className="platform">

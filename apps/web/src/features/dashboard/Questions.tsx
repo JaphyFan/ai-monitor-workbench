@@ -2,9 +2,17 @@ import { IconArrowLeft, IconChevronRight } from "@douyinfe/semi-icons";
 import Collapse from "@douyinfe/semi-ui/lib/es/collapse";
 import { useState } from "react";
 import { Platform } from "@/features/workbench/Common";
-import { assetName, type Row, type Snapshot } from "@/features/workbench/model";
+import {
+  assetName,
+  questionCaution,
+  questionMetrics,
+  questionRanking,
+  type Row,
+  type Snapshot,
+} from "@/features/workbench/model";
 import { useWorkbench } from "@/features/workbench/WorkbenchProvider";
 import { Button } from "@/shared/ui/Controls";
+import { dateRangeLabel } from "@/shared/ui/DateRangePicker";
 import { Dialog } from "@/shared/ui/Dialog";
 import { EmptyState } from "@/shared/ui/Feedback";
 import { GridHeader } from "@/shared/ui/GridHeader";
@@ -17,8 +25,6 @@ type Question = Snapshot["intents"][number] & {
   absent: number;
   answers: Row[];
 };
-
-const questionMetrics = ["有效回答", "未提及", "提及未推荐"];
 
 export function attentionQuestions(s: Snapshot) {
   // The offline plan guarantees a single intent per asset and one row per business key.
@@ -56,10 +62,12 @@ function QuestionTable({
   const { snapshot, readState = "ready" } = useWorkbench();
   return (
     <div className={compact ? "questionTable compact" : "questionTable"}>
-      <GridHeader
-        className={compact ? "questionMetricKey" : "questionRow"}
-        columns={["监测提问", "监测对象", ...questionMetrics]}
-      />
+      {!compact && (
+        <GridHeader
+          className="questionRow"
+          columns={["监测提问", "监测对象", ...questionMetrics]}
+        />
+      )}
       {readState !== "ready" ? (
         <div className="questionEmpty">
           <ReadPlaceholder state={readState} />
@@ -70,7 +78,7 @@ function QuestionTable({
             {!snapshot.hasData
               ? "暂无提问数据"
               : snapshot.rows.some((row) => row.effective)
-                ? "未发现未提及或提及未推荐的回答"
+                ? "所有有效回答均提及目标且标记为推荐"
                 : "暂无有效回答，无法分析关注提问"}
           </EmptyState>
         )
@@ -82,15 +90,15 @@ function QuestionTable({
             <span className="promptName">{q.question}</span>
             <span className="promptObject">{name}</span>
             <span>
-              {compact && "有效回答 "}
+              {compact && `${questionMetrics[0]} `}
               {q.valid}
             </span>
             <span>
-              {compact && "未提及 "}
+              {compact && `${questionMetrics[1]} `}
               <b>{q.absent}</b>
             </span>
             <span>
-              {compact && "提及未推荐 "}
+              {compact && `${questionMetrics[2]} `}
               <b>{q.answers.length - q.absent}</b>
             </span>
             <IconChevronRight aria-hidden="true" />
@@ -143,7 +151,7 @@ function QuestionDetail({ q, range }: { q: Question; range: string }) {
                   {row.day.slice(5)}
                 </time>
                 <Platform name={row.platform} />
-                <span>{row.mentioned ? "提及未推荐" : "未提及"}</span>
+                <span>{row.mentioned ? questionMetrics[2] : questionMetrics[1]}</span>
                 <span className="link">原文摘录</span>
               </span>
             }
@@ -156,8 +164,6 @@ function QuestionDetail({ q, range }: { q: Question; range: string }) {
   );
 }
 
-const ranking = "按「未提及」与「提及未推荐」的合计次数降序排列";
-
 export function Questions({ compact }: { compact: boolean }) {
   const { snapshot: s, scope } = useWorkbench();
   const questions = attentionQuestions(s);
@@ -166,11 +172,7 @@ export function Questions({ compact }: { compact: boolean }) {
   const close = () => open(null);
   const range = [
     scope.platform,
-    scope.from || scope.to
-      ? scope.from === scope.to
-        ? scope.from
-        : `${scope.from || s.dates[0] || "不限"} 至 ${scope.to || s.dates.at(-1) || "不限"}`
-      : "全部业务日",
+    scope.from && scope.from === scope.to ? scope.from : dateRangeLabel(scope),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -201,7 +203,7 @@ export function Questions({ compact }: { compact: boolean }) {
                     {assetName(s, scope.asset) || "全部监测对象"} · {range}
                   </small>
                 </div>
-                <small className="questionRanking">{ranking}</small>
+                <small className="questionRanking">{questionRanking}</small>
                 <QuestionTable items={questions} compact open={open} />
               </>
             )}
@@ -213,7 +215,7 @@ export function Questions({ compact }: { compact: boolean }) {
                 提问列表
               </Button>
             ) : (
-              <small>是否适合推荐取决于提问意图。</small>
+              <small>{questionCaution}</small>
             )}
             <Button variant="default" onClick={close}>
               关闭

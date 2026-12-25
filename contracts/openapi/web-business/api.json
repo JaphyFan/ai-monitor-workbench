@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Monitor service",
-    "version": "3.0.0"
+    "version": "7.0.0"
   },
   "paths": {
     "/api/v1/status": {
@@ -416,7 +416,7 @@
             }
           },
           "403": {
-            "description": "LIVE_NOT_ALLOWED if Live authorization is denied, LOCAL_ONLY for non-local callers.",
+            "description": "LIVE_NOT_ALLOWED when Live is unavailable, its configuration changed or the capture is ineligible. LOCAL_ONLY for non-local callers.",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -914,6 +914,344 @@
         },
         "description": "本机离线 JSON，file 最多 1 MiB UTF-8，demo=true 时 file 必须为空。仅允许 import，必须携带同一文件预览的 digest 和 revision。"
       }
+    },
+    "/api/v1/workbench/reports": {
+      "get": {
+        "operationId": "correctedReports",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Local-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workbench"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Request-ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CorrectedResponse",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectedResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LOCAL_ONLY",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          }
+        },
+        "description": "列出观察时点内按当前规则已修正的快照键。"
+      },
+      "post": {
+        "operationId": "reviewReport",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Local-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workbench"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Request-ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReportResponse",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LOCAL_ONLY",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "快照无差异、预览过期或已存在其他修正。",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          }
+        },
+        "description": "detail 查询明细和历史，recalculate 只读重算。前两者 preview 为空串。confirm 必须提交未过期预览指纹，由服务端记录修正依据，同一快照与规则仅生成一版。"
+      }
+    },
+    "/api/v1/workbench/inspections": {
+      "get": {
+        "operationId": "inspectionHistory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Local-Client",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workbench"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Request-ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "InspectionsResponse",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LOCAL_ONLY",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WorkbenchError",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchError"
+                }
+              }
+            }
+          }
+        },
+        "description": "当前代次已完成的全量巡检，跨业务时点按执行时间倒序。列表 scan 为 null，指定 history 返回含原始明细的单条数组。"
+      }
     }
   },
   "components": {
@@ -925,7 +1263,8 @@
           "mode",
           "requestId",
           "liveState",
-          "liveModel"
+          "liveModel",
+          "liveIssue"
         ],
         "properties": {
           "pending": {
@@ -946,14 +1285,18 @@
             "enum": [
               "disabled",
               "unconfigured",
-              "configured",
-              "exhausted"
+              "configured"
             ],
-            "description": "Local configuration and quota only. The selected capture requires a separate authorization check."
+            "description": "Local Live configuration state. Availability for a selected capture is checked separately."
           },
           "liveModel": {
             "type": "string",
             "nullable": true
+          },
+          "liveIssue": {
+            "type": "string",
+            "nullable": true,
+            "description": "Safe Chinese configuration guidance for display, without secrets, raw errors or configuration values."
           }
         },
         "additionalProperties": false
@@ -1205,6 +1548,7 @@
         "additionalProperties": false,
         "required": [
           "attempt_id",
+          "attempt_code",
           "task_key",
           "state",
           "queued_at",
@@ -1218,6 +1562,10 @@
           "attempt_no"
         ],
         "properties": {
+          "attempt_code": {
+            "type": "string",
+            "pattern": "^ATT-[0-9]{4,}-[0-9]{2,}$"
+          },
           "attempt_id": {
             "type": "string"
           },
@@ -1545,7 +1893,7 @@
         }
       },
       "Scan": {
-        "description": "原巡检的固定结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
+        "description": "全量巡检按查看范围筛选后的历史结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1598,9 +1946,8 @@
             }
           },
           "issues": {
-            "description": "原巡检问题和告警明细。空数组表示未发现问题或告警，null 表示旧巡检仅保存了摘要。",
+            "description": "原巡检问题和告警明细。空数组表示未发现问题或告警。",
             "type": "array",
-            "nullable": true,
             "items": {
               "$ref": "#/components/schemas/ScanIssue"
             }
@@ -1705,6 +2052,7 @@
             }
           },
           "scan": {
+            "description": "未指定 scanId 时读取当前代次、观察时点最近完成的全量巡检。指定编号时只查该次巡检，历史局部巡检须匹配原范围。按对象、平台和业务日期筛选历史结果，无匹配项返回零计数，无匹配快照返回 null。",
             "nullable": true,
             "allOf": [
               {
@@ -1728,8 +2076,7 @@
           "platform",
           "from",
           "to",
-          "revision",
-          "fail"
+          "revision"
         ],
         "properties": {
           "id": {
@@ -1737,9 +2084,9 @@
             "format": "uuid"
           },
           "action": {
+            "description": "inspect 按当前业务观察时点执行全量巡检。对象、平台和业务日期不限制巡检范围。",
             "type": "string",
             "enum": [
-              "check",
               "import",
               "inspect",
               "parse",
@@ -1755,6 +2102,7 @@
             "type": "string"
           },
           "at": {
+            "description": "time 命令须选用 moments 中的时点。向前跨过 T+1 04:00 会为符合条件的任务排入 Mock 分析，T+1 12:00 首次全量巡检，T+2 09:00 再次全量巡检。回看不触发调度。",
             "type": "string"
           },
           "asset": {
@@ -1773,9 +2121,6 @@
             "type": "integer",
             "minimum": 0
           },
-          "fail": {
-            "type": "boolean"
-          },
           "analysisMode": {
             "type": "string",
             "enum": [
@@ -1783,7 +2128,7 @@
               "mock",
               "live"
             ],
-            "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none. Live cannot simulate failure."
+            "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none."
           }
         }
       },
@@ -1803,7 +2148,7 @@
             "type": "string"
           },
           "scanId": {
-            "description": "有巡检结果时返回巡检标识。当前范围没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
+            "description": "有巡检结果时返回巡检标识。当前时点没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
             "type": "string"
           }
         }
@@ -2080,6 +2425,265 @@
             "type": "integer",
             "minimum": 0,
             "nullable": true
+          }
+        }
+      },
+      "ReportKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "brand",
+          "platform",
+          "day",
+          "at"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "action",
+          "preview"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ReportKey"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "detail",
+              "recalculate",
+              "confirm"
+            ]
+          },
+          "preview": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "question",
+          "result",
+          "version",
+          "analyzedAt",
+          "mentioned",
+          "exclusion"
+        ],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true
+          },
+          "analyzedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "mentioned": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "exclusion": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportEdition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "correctedAt",
+          "rule",
+          "reason",
+          "difference"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "correctedAt": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "description": "保存修正版时由业务服务记录的修正依据"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/Difference"
+          }
+        }
+      },
+      "ReportDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "difference",
+          "entries",
+          "rule",
+          "preview",
+          "history"
+        ],
+        "properties": {
+          "difference": {
+            "$ref": "#/components/schemas/Difference"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportEntry"
+            }
+          },
+          "rule": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "preview": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportEdition"
+            }
+          }
+        }
+      },
+      "ReportResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "data"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReportDetail"
+          }
+        }
+      },
+      "CorrectedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "data"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportKey"
+            }
+          }
+        }
+      },
+      "InspectionRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "createdAt",
+          "time",
+          "manual",
+          "total",
+          "missing",
+          "differenceCount",
+          "scan"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "differenceCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scan": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Scan"
+              }
+            ]
+          }
+        }
+      },
+      "InspectionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "data"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionRun"
+            }
           }
         }
       }

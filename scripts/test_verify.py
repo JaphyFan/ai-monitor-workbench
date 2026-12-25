@@ -49,14 +49,18 @@ class SelectionTest(unittest.TestCase):
         db = steps(f"{API}/src/main/resources/db/migration/V6__example.sql")
         self.assertEqual(["structure", "service"], list(db))
         self.assertIn("-Dtest=DatabaseTest,WorkbenchTest", db["service"])
-        worker = steps(f"{JAVA}/analysis/interfaces/Worker.java")
+        baseline = steps(f"{API}/src/main/resources/db/migration/V1__init.sql")
+        self.assertIn("-Dtest=DatabaseTest,LivePlaybackTest,WorkbenchTest", baseline["service"])
+        worker = steps(f"{JAVA}/analysis/interfaces/ReplayWorker.java")
         self.assertIn("smoke", worker)
         self.assertIn("DatabaseTest", " ".join(worker["service"]))
         self.assertNotIn("contract", worker)
         self.assertIn("service", steps("docs/source/fixtures/seed_all.json"))
         for source, included, excluded in [
+            ("analysis/infrastructure/MockAnalysisProvider", "MockAnalysisProviderTest", "LivePlaybackTest"),
+            ("audit/Review", "ReviewTest", "DatabaseTest"),
             ("analysis/domain/Evidence", "WorkbenchTest", "DatabaseTest"),
-            ("analysis/infrastructure/JobStore", "DatabaseTest", "WorkbenchTest"),
+            ("analysis/infrastructure/VersionStore", "WorkbenchTest", "DatabaseTest"),
         ]:
             command = " ".join(steps(f"{JAVA}/{source}.java")["service"])
             self.assertIn(included, command)
@@ -66,7 +70,7 @@ class SelectionTest(unittest.TestCase):
         model = steps(f"{JAVA}/analysis/infrastructure/ai/AnalysisPromptFactory.java")
         self.assertIn("LivePlaybackTest", model["service"][-2])
         self.assertIn("AnalysisModelTest", model["service"][-2])
-        self.assertIn("LiveGrantTest", steps(f"{JAVA}/analysis/application/GrantSource.java")["service"][-2])
+        self.assertIn("EvidenceTest", steps(f"{JAVA}/analysis/domain/Evidence.java")["service"][-2])
         self.assertIn("live-compose", steps("compose.live.yaml"))
         self.assertIn("LivePlaybackTest", steps(str(SPEC))["service"][-2])
 

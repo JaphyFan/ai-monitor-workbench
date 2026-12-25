@@ -1,0 +1,192 @@
+{
+  "workbenchInspections": {
+    "get": {
+      "operationId": "inspectionHistory",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "history",
+          "in": "query",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "InspectionsResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/InspectionsResponse"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "LOCAL_ONLY",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      },
+      "description": "当前代次已完成的全量巡检，跨业务时点按执行时间倒序。列表 scan 为 null，指定 history 返回含原始明细的单条数组。"
+    }
+  },
+  "InspectionRun": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "createdAt",
+      "time",
+      "manual",
+      "total",
+      "missing",
+      "differenceCount",
+      "scan"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "time": {
+        "type": "string"
+      },
+      "manual": {
+        "type": "boolean"
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "missing": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "differenceCount": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "scan": {
+        "nullable": true,
+        "allOf": [
+          {
+            "$ref": "./snapshot.json#/Scan"
+          }
+        ]
+      }
+    }
+  },
+  "InspectionsResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "type": "array",
+        "items": {
+          "$ref": "#/InspectionRun"
+        }
+      }
+    }
+  }
+}

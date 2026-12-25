@@ -294,7 +294,7 @@ div.switchLine {
   flex-shrink: 0;
 }
 
-/* 监测配置与演示设置 */
+/* 监测配置与工作台设置 */
 .workbenchDialog .config {
   width: 840px;
 }
@@ -382,32 +382,55 @@ div.switchLine {
   margin-top: 3px;
 }
 
-.serviceHeader,
-.serviceQueue {
+.serviceHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.serviceQueue {
-  margin-top: var(--space-2);
-}
-.liveStatus {
+.serviceDetails {
+  margin-top: var(--space-3);
   overflow-wrap: anywhere;
+}
+.serviceDetails table {
+  width: 100%;
+  table-layout: fixed;
+}
+.serviceDetails .semi-descriptions-item-th {
+  width: 55%;
+  padding-right: var(--space-2);
+}
+.serviceDetails .semi-descriptions-item {
+  padding-bottom: var(--space-2);
+}
+.serviceDetails tr:last-child .semi-descriptions-item {
+  padding-bottom: 0;
+}
+.serviceDetails .semi-descriptions-key {
+  white-space: normal;
+  color: var(--semi-color-text-1);
 }
 .prefs {
   padding: 0 var(--space-6);
-}
-.switchLine > label {
-  cursor: pointer;
-  flex: 1;
 }
 .switchLine {
   padding: 18px 0;
 }
 .switchLine + .switchLine {
   border-top: 1px solid var(--rule);
+}
+
+.demoTime {
+  display: grid;
+  gap: var(--space-2);
+}
+.demoTime .select {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+.demoTime .semi-button {
+  justify-self: end;
 }
 
 /* 数据导入 */

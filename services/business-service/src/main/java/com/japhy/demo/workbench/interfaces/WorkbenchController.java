@@ -1,6 +1,7 @@
 package com.japhy.demo.workbench.interfaces;
 
 import com.japhy.demo.analysis.Playback;
+import com.japhy.demo.audit.ReportService;
 import com.japhy.demo.workbench.application.WorkbenchService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.DateTimeException;
@@ -26,7 +27,39 @@ class WorkbenchController {
             .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
             .build();
     private final WorkbenchService service;
-    WorkbenchController(WorkbenchService service){this.service=service;}
+    private final ReportService reports;
+    WorkbenchController(WorkbenchService service,ReportService reports){
+        this.service=service;
+        this.reports=reports;
+    }
+
+    @GetMapping("/inspections")
+    ResponseEntity<?> inspections(HttpServletRequest request,@RequestParam(defaultValue="") String history) {
+        return reply(request,()->{
+            if(request.getParameterMap().entrySet().stream()
+                    .anyMatch(e->!e.getKey().equals("history") || e.getValue().length!=1))
+                throw new IllegalArgumentException();
+            return service.executions(history);
+        });
+    }
+
+    @GetMapping("/reports")
+    ResponseEntity<?> corrected(HttpServletRequest request) {
+        return reply(request,reports::corrected);
+    }
+
+    @PostMapping(value="/reports",consumes="application/json")
+    ResponseEntity<?> report(HttpServletRequest request,@RequestBody(required=false) byte[] body) {
+        return reply(request,()->{
+            if(body==null || body.length>4096) throw new IllegalArgumentException();
+            var node=COMMANDS.readTree(body);
+            for(String name:List.of("action","preview"))
+                if(!node.path(name).isString()) throw new IllegalArgumentException();
+            for(String name:List.of("brand","platform","day","at"))
+                if(!node.path("key").path(name).isString()) throw new IllegalArgumentException();
+            return reports.review(COMMANDS.treeToValue(node,ReportService.Request.class));
+        });
+    }
 
     @GetMapping
     ResponseEntity<?> read(HttpServletRequest request,@RequestParam(defaultValue="") String asset,
@@ -74,7 +107,7 @@ class WorkbenchController {
     }
 
     private static void validateCommand(JsonNode node) {
-        if(!node.isObject() || !node.path("revision").isIntegralNumber() || !node.path("fail").isBoolean())
+        if(!node.isObject() || !node.path("revision").isIntegralNumber())
             throw new IllegalArgumentException();
         for(String name:List.of("id","action","analysisMode","task","capture","at","asset","platform","from","to"))
             if(!node.path(name).isString())throw new IllegalArgumentException();

@@ -8,8 +8,11 @@ import com.japhy.demo.analysis.Playback;
 import com.japhy.demo.analysis.Results;
 import com.japhy.demo.audit.Inspections;
 import com.japhy.demo.audit.Review;
+import com.japhy.demo.workbench.domain.DeliverySchedule;
+import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,22 +20,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class WorkbenchService {
     public record Command(UUID id,String action,String analysisMode,long revision,String task,String capture,String at,
-                          String asset,String platform,String from,String to,boolean fail) {
-        boolean validMode() {
+                          String asset,String platform,String from,String to) {
+        static boolean current(List<String> request) {
+            if (request.isEmpty()) return false;
+            String action=request.getFirst();
+            return request.size()==("import".equals(action)?11:10) && validMode(action,request.get(9));
+        }
+
+        static boolean validMode(String action,String analysisMode) {
             return switch (action) {
-                case "parse" -> "mock".equals(analysisMode) || ("live".equals(analysisMode) && !fail);
+                case "parse" -> "mock".equals(analysisMode) || "live".equals(analysisMode);
                 case "collect","retry" -> "mock".equals(analysisMode);
-                case "check","import","time","inspect" -> "none".equals(analysisMode);
+                case "import","time","inspect" -> "none".equals(analysisMode);
                 default -> false;
             };
         }
 
         List<String> fields() {
-            // Preserve stored offline receipts, including the import digest at index 10.
-            var fields=new ArrayList<>(List.of(action,Long.toString(revision),task,capture,at,asset,
-                    platform,from,to,Boolean.toString(fail)));
-            if ("live".equals(analysisMode)) fields.add("live");
-            return fields;
+            return new ArrayList<>(List.of(action,Long.toString(revision),task,capture,at,asset,
+                    platform,from,to,analysisMode));
         }
     }
     public record Receipt(boolean success,String message,String scanId) {}
@@ -58,17 +64,17 @@ public class WorkbenchService {
             throw new IllegalArgumentException("监测对象不可用");
         if(!platform.isEmpty() && pack.sources().stream().noneMatch(p->p.enabled()&&p.platform().equals(platform)))
             throw new IllegalArgumentException("平台不可用");
-        return new Review.Scope(asset,platform,from.isEmpty()?pack.dates().getFirst():LocalDate.parse(from),
-                to.isEmpty()?pack.dates().getLast():LocalDate.parse(to));
-    }
-
-    // V5 could derive a nonstandard time from a custom report. Keep successful
-    // observations selectable without changing the current plan's default clock.
-    private List<LocalDateTime> moments(Batch batch,Settings settings) {
-        var choices=new TreeSet<>(settings.moments());
-        choices.add(batch.at());
-        choices.addAll(inspections.inspectionMoments(batch));
-        return List.copyOf(choices);
+        if(pack.dates().isEmpty()){
+            var start=from.isEmpty()?LocalDate.of(1,1,1):LocalDate.parse(from);
+            var end=to.isEmpty()?LocalDate.of(9999,12,31):LocalDate.parse(to);
+            return new Review.Scope(asset,platform,start,end);
+        }
+        var start=from.isEmpty()?pack.dates().getFirst():LocalDate.parse(from);
+        var end=to.isEmpty()?pack.dates().getLast():LocalDate.parse(to);
+        // Only a missing bound may move when the selected day lies outside all business dates.
+        if (from.isEmpty() && start.isAfter(end)) start=end;
+        if (to.isEmpty() && end.isBefore(start)) end=start;
+        return new Review.Scope(asset,platform,start,end);
     }
 
     private List<Review.Detail> details(Review.Scope scope,Batch batch) {
@@ -76,6 +82,15 @@ public class WorkbenchService {
         var end=scope.to().isBefore(batch.at().toLocalDate())?scope.to():batch.at().toLocalDate();
         var data=monitoring.history(scope.asset(),scope.platform(),scope.from(),end);
         return Review.details(data,results.summaries(data.tasks()),batch.at());
+    }
+
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public List<Inspections.Execution> executions(String history) {
+        var id=history.isEmpty()?Optional.<UUID>empty():Optional.of(UUID.fromString(history));
+        if(id.isPresent() && !id.get().toString().equalsIgnoreCase(history)) throw new IllegalArgumentException();
+        var runs=inspections.executions(monitoring.batch(false),id);
+        if(id.isPresent() && runs.isEmpty()) throw new NoSuchElementException();
+        return runs;
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -87,9 +102,9 @@ public class WorkbenchService {
                 || inspections.hasReports(batch.at());
         List<Review.Row> rows=hasData ? details(range,batch).stream().map(Review.Detail::row).toList() : List.of();
         // Only the live rows follow ongoing recovery. A scan id always denotes the stored observation.
-        Review.Scan scan=hasData && !scanId.isEmpty()
-                ? inspections.find(UUID.fromString(scanId),batch,range).orElse(null) : null;
-        return new Snapshot(hasData,batch.revision(),batch.at().toString(),moments(batch,pack),
+        var scan=hasData ? inspections.find(scanId.isEmpty()?Optional.empty():Optional.of(UUID.fromString(scanId)),
+                batch,range).orElse(null) : null;
+        return new Snapshot(hasData,batch.revision(),pack.dates().isEmpty()?"":batch.at().toString(),pack.moments(),
                 pack.dates(),pack.sources(),pack.assets(),pack.intents(),pack.planned(),pack.attempts(),pack.captures(),
                 pack.analyses(),pack.reports(),pack.fixtures(),rows,scan,monitoring.busy());
     }
@@ -114,7 +129,7 @@ public class WorkbenchService {
     public Receipt operation(UUID id) {
         var batch=monitoring.batch(false);
         var ack=monitoring.receipt(id)
-                .filter(item->item.generation()==batch.generation()).orElseThrow();
+                .filter(item->item.generation()==batch.generation() && Command.current(item.request())).orElseThrow();
         return new Receipt(ack.success(),ack.message(),ack.scanId());
     }
 
@@ -155,7 +170,7 @@ public class WorkbenchService {
         if(c.id()==null||c.action()==null||c.revision()<0||c.task()==null||c.capture()==null||
             c.asset()==null||c.platform()==null||c.from()==null||c.to()==null||c.at()==null)
             throw new IllegalArgumentException();
-        if (!c.validMode()) throw new IllegalArgumentException();
+        if (!Command.validMode(c.action(),c.analysisMode())) throw new IllegalArgumentException();
         var fields=c.fields();
         if(fields.stream().anyMatch(s->s.length()>200 || s.indexOf(0)>=0))throw new IllegalArgumentException();
         if(file!=null)fields.add(file.digest());
@@ -182,16 +197,12 @@ public class WorkbenchService {
         if(b.revision()!=c.revision() || monitoring.busy())throw new IllegalStateException();
         var change=prepare(b,file);
         var p=change.preview();
-        if(c.fail()){
-            monitoring.failedImport("IMPORT_FAILED");
-            return new Applied(new Receipt(false,"导入失败，未写入数据，请重试",""),null);
-        }
         Long published=null;
         if(p.added()>0){
             var at=b.at();
             if(!change.added().expected_tasks().isEmpty() && !monitoring.hasTasks(null)){
-                var times=Imports.packageOf(change.combined(),"").moments();
-                at=times.get(times.size()-2);
+                at=change.added().expected_tasks().stream().map(Task::business_date)
+                        .max(LocalDate::compareTo).orElseThrow().plusDays(2).atTime(9,0);
             }
             long revision=Math.incrementExact(b.revision());
             monitoring.publish(change,at,revision);
@@ -203,33 +214,90 @@ public class WorkbenchService {
         return new Applied(receipt,new Monitoring.ImportStats(published,p.added(),p.skipped().size()));
     }
 
-    private Receipt mutate(Command c,Batch b) {
-        if(c.action().equals("check"))
-            return new Receipt(true,"演示计划核对通过，共 "+monitoring.plan().size()+" 项任务","");
-        if(b.revision()!=c.revision()) throw new IllegalStateException("状态已变更");
-        if(c.action().equals("time")) {
-            var pack=monitoring.settings();
-            var time=LocalDateTime.parse(c.at());
-            if(!moments(b,pack).contains(time))throw new IllegalArgumentException();
-            monitoring.changeClock(time);
-            return new Receipt(true,"已切换模拟时点","");
+    // The same checkpoint may be revisited after replaying an earlier analysis boundary.
+    // Keep both histories, but manual recoveries never rewrite an automatic snapshot.
+    private static UUID automaticId(Batch batch,Monitoring.ScheduleState state) {
+        String key="automatic-inspection/"+batch.generation()+"/"+state.imported()+"/"+state.scheduled()+"/"+batch.at();
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Runs synchronously in the worker transaction under the same workspace lock. A failed
+    // transaction leaves the lease recoverable, including the obligation to finish the scan.
+    @EventListener
+    public void afterAnalysis(Playback.ScheduledFinished event) {
+        var batch=monitoring.batch(false);
+        var pack=monitoring.settings();
+        var times=DeliverySchedule.inspections(pack.dates())
+                .filter(at->!at.isBefore(event.scheduledAt()) && !at.isAfter(batch.at())).toList();
+        inspectScheduled(pack,batch,times);
+    }
+
+    private void inspectScheduled(Settings pack,Batch batch,List<LocalDateTime> times) {
+        if(times.isEmpty()) return;
+        var range=scope(pack,"","","","");
+        for(var at:times) {
+            var observation=new Batch(batch.revision(),batch.generation(),at);
+            // The last pending run will resume this and every later checkpoint.
+            var state=monitoring.scheduleState(at);
+            if(state.pending()) break;
+            var id=automaticId(observation,state);
+            if(inspections.find(Optional.of(id),observation,range).isPresent()) continue;
+            var items=details(range,observation);
+            var reports=inspections.reconcile(range,at);
+            if(!items.isEmpty() || !reports.isEmpty())
+                inspections.record(id,observation,range,Review.scan(range,at,items,reports));
         }
-        var range=scope(monitoring.settings(),c.asset(),c.platform(),c.from(),c.to());
+    }
+
+    private Receipt changeTime(Batch b,String target) {
+        var pack=monitoring.settings();
+        var time=LocalDateTime.parse(target);
+        if(!pack.moments().contains(time))throw new IllegalArgumentException();
+        monitoring.changeClock(time);
+        if(!time.isAfter(b.at())) return new Receipt(true,"已切换业务观察时点","");
+        int queued=0;
+        for(var at:DeliverySchedule.analyses(pack.dates(),b.at(),time)) {
+            var day=at.toLocalDate().minusDays(1);
+            var range=new Review.Scope("","",day,day);
+            for(var item:details(range,new Batch(b.revision(),b.generation(),at))) {
+                if(!DeliverySchedule.needsAnalysis(item)) continue;
+                String id=UUID.randomUUID().toString();
+                monitoring.schedule(id,item.row().key(),item.row().capture(),at);
+                playback.enqueue(id,"mock",item.captures().stream()
+                        .filter(cap->cap.capture_id().equals(item.row().capture())).findFirst().orElseThrow());
+                queued++;
+            }
+        }
+        var times=DeliverySchedule.inspections(pack.dates())
+                .filter(at->at.isAfter(b.at()) && !at.isAfter(time)).toList();
+        inspectScheduled(pack,monitoring.batch(false),times);
+        String message="已切换业务观察时点"+(queued==0?"":"，自动分析入队 "+queued+" 项")
+                +(times.isEmpty()?"":"，经过 "+times.size()+" 个自动巡检时点");
+        return new Receipt(true,message,"");
+    }
+
+    private Receipt mutate(Command c,Batch b) {
+        if(b.revision()!=c.revision()) throw new IllegalStateException("状态已变更");
+        if(c.action().equals("time")) return changeTime(b,c.at());
+        var pack=monitoring.settings();
+        var range=scope(pack,c.asset(),c.platform(),c.from(),c.to());
         if(c.action().equals("inspect")){
-            var reports=inspections.reconcile(range,b.at());
-            var report=Review.scan(range,b.at(),details(range,b),reports);
+            var full=scope(pack,"","","","");
+            var reports=inspections.reconcile(full,b.at());
+            var report=Review.scan(full,b.at(),details(full,b),reports);
             if(report.total()==0 && report.checked()==0)
-                return new Receipt(true,"当前范围暂无可巡检数据","");
-            inspections.record(c.id(),b,range,report,c.fail());
-            return new Receipt(!c.fail(),c.fail()?"巡检失败，请重试":"巡检完成",c.fail()?"":c.id().toString());
+                return new Receipt(true,"当前时点暂无可巡检数据","");
+            inspections.record(c.id(),b,full,report);
+            return new Receipt(true,"巡检完成",c.id().toString());
         }
         var item=detail(c.task());
         if(item.row().action().isBlank()||!item.row().action().equals(c.action())||
             !range.dates(item.row().platform(),LocalDate.parse(item.row().day())) ||
             !(range.asset().isEmpty() || range.asset().equals(item.row().asset()) || range.asset().equals(item.row().brand())))
             throw new IllegalStateException();
+        Capture selected = null;
         if(c.action().equals("parse")) {
-            item.captures().stream().filter(x->x.payload_valid()&&x.capture_id().equals(c.capture()))
+            selected = item.captures().stream().filter(x->x.payload_valid()&&x.capture_id().equals(c.capture()))
                     .findFirst().orElseThrow();
         } else {
             if(!c.capture().isEmpty()) throw new IllegalArgumentException();
@@ -238,7 +306,7 @@ public class WorkbenchService {
         String id=c.id().toString();
         monitoring.begin(id,c.task(),c.action(),item.row().effective()?"有效完成":item.row().problem(),
                 c.capture(),c.analysisMode());
-        playback.enqueue(id,c.fail(),c.analysisMode());
+        playback.enqueue(id,c.analysisMode(),selected);
         return new Receipt(true,"任务已提交","");
     }
 }

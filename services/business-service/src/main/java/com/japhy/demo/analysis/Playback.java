@@ -6,7 +6,8 @@ import java.util.List;
 
 /** The workbench can select a mode, but never a provider or an external destination. */
 public interface Playback {
-    record Status(String liveState, String liveModel) {}
+    record ScheduledFinished(java.time.LocalDateTime scheduledAt) {}
+    record Status(String liveState, String liveModel, String liveIssue) {}
     record LiveOption(String captureId, boolean allowed, String reason) {}
     record Invocation(String attemptId, String mode, String model, Long durationMs) {}
     final class NotAllowed extends RuntimeException {}
@@ -14,5 +15,5 @@ public interface Playback {
     Status status();
     List<LiveOption> options(List<Capture> captures);
     List<Invocation> invocations(List<Attempt> attempts);
-    void enqueue(String id, boolean fail, String mode);
+    void enqueue(String id, String mode, Capture capture);
 }

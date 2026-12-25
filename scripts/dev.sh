@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 source .env.local
 # Do not pass credentials inherited from the launching shell to build tools, the tunnel or Next.js.
 model_vars=(AI_LIVE_ENABLED AI_PROTOCOL AI_BASE_URL AI_MODEL AI_API_KEY AI_RESPONSE_FORMAT
-            AI_TOKEN_PARAMETER AI_CONNECT_TIMEOUT AI_REQUEST_TIMEOUT AI_MAX_OUTPUT_TOKENS AI_AUTHORIZATION_FILE)
+            AI_TOKEN_PARAMETER AI_CONNECT_TIMEOUT AI_REQUEST_TIMEOUT AI_MAX_OUTPUT_TOKENS)
 export -n "${model_vars[@]}"
 for name in ${!MONITOR_AI_@} ${!OPENAI_@}; do unset "$name"; done
 : "${ATLAS_SSH:?缺少 Atlas SSH 目标}" "${DB_PASSWORD:?缺少专用库密码}" "${DB_USER:?缺少数据库用户}"

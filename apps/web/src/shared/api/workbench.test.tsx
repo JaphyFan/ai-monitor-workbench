@@ -20,7 +20,6 @@ const cmd: components["schemas"]["Command"] = {
   at: "",
   capture: "",
   task: "",
-  fail: false,
   revision: 5,
 };
 const fetcher = vi.fn<typeof fetch>();
@@ -35,7 +34,13 @@ afterEach(() => {
 });
 
 test("requires the complete local status, including Live configuration, without extra fields", async () => {
-  const status = { pending: 0, mode: "mock", liveState: "configured", liveModel: "model-x" };
+  const status = {
+    pending: 0,
+    mode: "mock",
+    liveState: "configured",
+    liveModel: "model-x",
+    liveIssue: null,
+  };
   function response(patch: Record<string, unknown>) {
     fetcher.mockImplementationOnce(async (url, init) => {
       expect(String(url)).toBe("http://business:8080/api/v1/status");
@@ -52,6 +57,8 @@ test("requires the complete local status, including Live configuration, without 
   for (const bad of [
     { liveModel: undefined },
     { liveModel: false },
+    { liveIssue: undefined },
+    { liveIssue: { error: "private" } },
     { liveState: "unknown" },
     { liveState: undefined },
     { mode: "live" },
@@ -101,7 +108,7 @@ test("rejects unexpected actions, untrusted properties and invalid envelope fiel
     { id: "bad" },
     { revision: -1 },
     { revision: 0.1 },
-    { fail: "true" },
+    { fail: false },
     { analysisMode: undefined },
     { analysisMode: "mock" },
     { action: "parse", analysisMode: "none" },
@@ -113,13 +120,19 @@ test("rejects unexpected actions, untrusted properties and invalid envelope fiel
   ]) {
     expect((await post({ ...cmd, ...patch })).status).toBe(400);
   }
-  for (const q of ["?from=1&from=2", "?task=key&asset=other", "?path=/api/v1/status"]) {
+  for (const q of [
+    "?from=1&from=2",
+    "?task=key&asset=other",
+    "?path=/api/v1/status",
+    "?history=bad",
+    "?history&asset=other",
+  ]) {
     expect((await workbenchRequest(new Request(base + q, { headers: { host } }))).status).toBe(400);
   }
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-test("only projects an authorized error code on Live refusal, never a provider response", async () => {
+test("only projects the defined error code when Live is unavailable", async () => {
   const command = {
     ...cmd,
     action: "parse",
@@ -139,6 +152,29 @@ test("only projects an authorized error code on Live refusal, never a provider r
     const response = await post(command);
     expect(response.status).toBe(extra ? 503 : 403);
     expect(await response.json()).toEqual({ code: extra ? "UNAVAILABLE" : "LIVE_NOT_ALLOWED" });
+  }
+});
+
+test("only an identified NOT_FOUND response can report a missing operation", async () => {
+  for (const [status, code, wrongId, expected] of [
+    [404, "NOT_FOUND", false, 404],
+    [404, "UNAVAILABLE", false, 503],
+    [404, "NOT_FOUND", true, 503],
+    [503, "NOT_FOUND", false, 503],
+  ] as const) {
+    fetcher.mockImplementationOnce(async (url, init) => {
+      expect(String(url)).toBe(`http://business:8080/api/v1/workbench/operations?id=${cmd.id}`);
+      const id = new Headers(init?.headers).get("X-Request-ID") ?? "";
+      return Response.json(
+        { code, requestId: wrongId ? "other" : id },
+        { status, headers: { "X-Request-ID": id } },
+      );
+    });
+    const result = await workbenchRequest(
+      new Request(`${base}?id=${cmd.id}`, { headers: { host } }),
+    );
+    expect(result.status).toBe(expected);
+    expect(await result.json()).toEqual({ code: expected === 404 ? "NOT_FOUND" : "UNAVAILABLE" });
   }
 });
 
@@ -199,6 +235,7 @@ test("bounds file imports and rejects bypassing the confirmation endpoint", asyn
   expect((await preview("汉".repeat(350000), false)).status).toBe(400);
   expect((await post({ ...cmd, action: "import" })).status).toBe(400);
   const confirmation = { file: "", demo: true, digest: "preview" };
+  expect(matches("Command", { ...cmd, action: "check", analysisMode: "none" })).toBe(false);
   const command = { ...cmd, action: "import" };
   expect(matches("ImportConfirmation", { ...confirmation, command })).toBe(true);
   expect(
@@ -230,7 +267,7 @@ test("checks the archived inspection independently of the live task list", () =>
     resultIds: [],
   };
   expect(matches("Scan", { ...scan, issues: [issue] })).toBe(true);
-  expect(matches("Scan", { ...scan, issues: null })).toBe(true);
+  expect(matches("Scan", { ...scan, issues: null })).toBe(false);
   expect(matches("Scan", { ...scan, missing: 0, issues: [] })).toBe(true);
   const warningOnly = { ...issue, problem: "", warnings: ["曾恢复"] };
   expect(matches("Scan", { ...scan, missing: 0, issues: [warningOnly] })).toBe(true);
@@ -243,4 +280,128 @@ test("checks the archived inspection independently of the live task list", () =>
   expect(matches("Scan", { ...scan, issues: [{ ...issue, raw_answer: "unexpected" }] })).toBe(
     false,
   );
+});
+
+test("isolates inspection summaries and verifies the selected run and its counts", async () => {
+  const run = {
+    id: cmd.id,
+    createdAt: "2026-10-16T00:00:00Z",
+    time: "2026-10-15T09:00",
+    manual: true,
+    total: 2,
+    missing: 0,
+    differenceCount: 0,
+    scan: null,
+  };
+  const scan = {
+    scope: "all",
+    time: run.time,
+    total: 2,
+    missing: 0,
+    duplicates: 0,
+    evidence: 0,
+    citations: 0,
+    checked: 0,
+    differences: [],
+    issues: [],
+  };
+  async function read(id: string, data: components["schemas"]["InspectionRun"][]) {
+    fetcher.mockImplementationOnce(async (_, init) => {
+      const requestId = new Headers(init?.headers).get("X-Request-ID");
+      return Response.json({ requestId, data }, { headers: { "X-Request-ID": requestId ?? "" } });
+    });
+    const result = await workbenchRequest(
+      new Request(`${base}?history=${id}`, { headers: { host } }),
+    );
+    const path = "http://business:8080/api/v1/workbench/inspections";
+    expect(String(fetcher.mock.calls.at(-1)?.[0])).toBe(id ? `${path}?history=${id}` : path);
+    return result;
+  }
+  const detail = { ...run, scan };
+  expect(await (await read("", [run])).json()).toEqual([run]);
+  expect(await (await read(run.id, [detail])).json()).toEqual([detail]);
+  expect((await read("", [detail])).status).toBe(503);
+  expect((await read(crypto.randomUUID(), [detail])).status).toBe(503);
+  expect((await read(run.id, [{ ...detail, total: 3 }])).status).toBe(503);
+});
+
+test("isolates report requests, verifies the exact snapshot, evidence and confirmation", async () => {
+  const key = { brand: "B001", platform: "Gemini", day: "2026-10-10", at: "2026-10-12T09:00" };
+  const difference = {
+    ...key,
+    expected: 1,
+    actualExpected: 1,
+    reported: 0,
+    actual: 1,
+    reportedRate: null,
+    actualRate: 0,
+  };
+  const entry = {
+    task: "P001|Gemini|2026-10-10",
+    question: "问题",
+    version: 1,
+    result: "R1",
+    analyzedAt: "2026-10-11T10:00",
+    mentioned: false,
+    exclusion: "",
+  };
+  const preview = "a".repeat(64);
+  const payload = { key, action: "recalculate", preview: "" };
+  const data = { difference, entries: [entry], preview, history: [], rule: 2 };
+  const send = (input: unknown, query = "reports") =>
+    workbenchRequest(
+      new Request(`${base}?${query}`, {
+        method: "POST",
+        headers: { host, origin, "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    );
+  function respond(value: unknown) {
+    fetcher.mockImplementationOnce(async (url, init) => {
+      expect(String(url)).toBe("http://business:8080/api/v1/workbench/reports");
+      const id = new Headers(init?.headers).get("X-Request-ID");
+      return Response.json(
+        { requestId: id, data: value },
+        { headers: { "X-Request-ID": id ?? "" } },
+      );
+    });
+  }
+  expect((await send(payload, "reports&preview")).status).toBe(400);
+  expect((await send({ ...payload, actual: 3 })).status).toBe(400);
+  expect((await send({ ...payload, action: "confirm" })).status).toBe(400);
+  expect(fetcher).not.toHaveBeenCalled();
+  respond([key]);
+  expect(
+    await (await workbenchRequest(new Request(`${base}?reports`, { headers: { host } }))).json(),
+  ).toEqual([key]);
+  respond(data);
+  expect(await (await send(payload)).json()).toEqual(data);
+  for (const patch of [
+    { difference: { ...difference, brand: "other" } },
+    { entries: [entry, entry] },
+    { entries: [{ ...entry, task: "P001|ChatGPT|2026-10-10" }] },
+    { entries: [{ ...entry, analyzedAt: "2026-10-13T10:00" }] },
+    { preview: "" },
+  ]) {
+    respond({ ...data, ...patch });
+    expect((await send(payload)).status).toBe(503);
+  }
+  const confirm = { ...payload, action: "confirm", preview };
+  expect((await send({ ...confirm, reason: "人为指定" })).status).toBe(400);
+  respond({ ...data, preview: "" });
+  expect((await send(confirm)).status).toBe(503);
+  respond({
+    ...data,
+    preview: "",
+    history: [
+      {
+        id: "1",
+        correctedAt: "2026-12-25T04:00:00Z",
+        rule: 2,
+        reason: "按快照生成时的有效明细重新计算",
+        difference,
+      },
+    ],
+  });
+  expect((await send(confirm)).status).toBe(200);
 });

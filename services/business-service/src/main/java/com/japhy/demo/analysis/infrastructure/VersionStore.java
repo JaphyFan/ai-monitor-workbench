@@ -45,7 +45,7 @@ class VersionStore implements Results, WorkPort {
             """).params(r.result_id(),r.task_key(),generation,r.capture_id(),r.result_version(),
                     r.analyzed_at(),problem,r.model_mode(),r.brand_mentioned(),r.recommended(),
                     json.writeValueAsString(r.citation_urls()),r.evidence_text(),r.summary(),
-                    json.writeValueAsString(r.risk_flags()),revision,modelName,sentiment,"live".equals(r.model_mode())?2:1,r.capture_id()).update();
+                    json.writeValueAsString(r.risk_flags()),revision,modelName,sentiment,"live".equals(r.model_mode())?4:1,r.capture_id()).update();
     }
 
     private static final String COLUMNS = """
@@ -90,23 +90,17 @@ class VersionStore implements Results, WorkPort {
                 .param("batch",BATCH).query((rs,n)->new Checked(result(rs,false),rs.getString("problem"))).list();
     }
 
-    public void enqueue(String id, boolean fail, String mode, Binding grant, LocalDateTime at) {
+    public void enqueue(String id, String mode, Binding binding, LocalDateTime at) {
         db.sql("""
-            insert into analysis_job(request_key,operation,simulate_failure,analysis_mode)
-            values(?,?,?,?)
-            """).params("demo-"+id,id,fail,mode).update();
+            insert into analysis_job(request_key,operation,analysis_mode)
+            values(?,?,?)
+            """).params("operation:"+id,id,mode).update();
         db.sql("""
-            insert into analysis_invocation(operation_id,model_mode,observed_at,authorization_id,
-                grant_digest,input_digest,target_config_id,prompt_version,response_format)
-            values(?,?,?,?,?,?,?,?,?)
-            """).params(id,mode,at,grant==null?null:grant.authorization(),grant==null?null:grant.grantDigest(),
-                    grant==null?null:grant.inputDigest(),grant==null?null:grant.configDigest(),
-                    grant==null?null:"answer-analysis/v2",grant==null?null:grant.responseFormat()).update();
-    }
-
-    public boolean used(UUID authorization) {
-        return db.sql("select exists(select from analysis_invocation where authorization_id=? and sent_at is not null)")
-                .param(authorization).query(Boolean.class).single();
+            insert into analysis_invocation(operation_id,model_mode,observed_at,input_digest,target_config_id,
+                prompt_version,response_format)
+            values(?,?,?,?,?,?,?)
+            """).params(id,mode,at,binding==null?null:binding.inputDigest(),binding==null?null:binding.configDigest(),
+                    binding==null?null:Binding.PROMPT_VERSION,binding==null?null:binding.responseFormat()).update();
     }
 
     public List<Invocation> invocations(List<String> attempts) {
@@ -120,9 +114,8 @@ class VersionStore implements Results, WorkPort {
 
     public Call call(String operation) {
         return db.sql("select * from analysis_invocation where operation_id=?").param(operation).query((row,n) -> {
-            var auth = row.getObject("authorization_id",UUID.class);
-            var binding = auth == null ? null : new Binding(auth,row.getString("grant_digest"),
-                    row.getString("input_digest"),row.getString("target_config_id"),row.getString("response_format"));
+            var binding = "live".equals(row.getString("model_mode")) ? new Binding(row.getString("input_digest"),
+                    row.getString("target_config_id"),row.getString("response_format")) : null;
             var draft = row.getString("draft");
             return new Call(row.getString("invocation_status"),binding,row.getObject("observed_at",LocalDateTime.class),
                     draft==null ? null : json.readValue(draft,AnalysisDraft.class),row.getString("model_name"));
@@ -166,12 +159,17 @@ class VersionStore implements Results, WorkPort {
         if (count!=1) throw new IllegalStateException("执行已失效");
     }
 
+    public long pending() {
+        return db.sql("select count(*) from analysis_job where state in ('queued','running')")
+                .query(Long.class).single();
+    }
+
     public Optional<Lease> claim() {
         return db.sql("""
             update analysis_job set state='running',attempt=attempt+1,available_at=clock_timestamp()+interval '30 seconds'
             where id=(select id from analysis_job where operation is not null and state in ('running','queued')
                 and available_at<=clock_timestamp() order by available_at,id limit 1 for update skip locked)
-            returning operation,attempt,simulate_failure as fail,analysis_mode as mode
+            returning operation,attempt,analysis_mode as mode
             """).query(Lease.class).optional();
     }
 

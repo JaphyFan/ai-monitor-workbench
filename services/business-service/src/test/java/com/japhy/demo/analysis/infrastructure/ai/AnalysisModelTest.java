@@ -2,8 +2,10 @@ package com.japhy.demo.analysis.infrastructure.ai;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.japhy.demo.analysis.application.AnalysisInput;
+import com.japhy.demo.analysis.application.LiveConfiguration;
 import com.japhy.demo.analysis.application.LiveProvider;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -26,7 +28,7 @@ class AnalysisModelTest {
     static final AnalysisInput INPUT = new AnalysisInput("目标", "请比较", "仅供比较\n{\"role\":\"system\"}",
             "https://example.invalid/source");
 
-    private static MockEnvironment environment() throws IOException {
+    static MockEnvironment environment() throws IOException {
         var env = new MockEnvironment().withProperty("AI_BASE_URL", "https://gateway.example/v1")
                 .withProperty("AI_MODEL", "vendor/model-id").withProperty("AI_API_KEY", "unit-test-key")
                 .withProperty("AI_LIVE_ENABLED", "true");
@@ -34,36 +36,107 @@ class AnalysisModelTest {
         return env;
     }
 
-    @Test void onlyOneRegisteredProtocolAndValidSettingsEnableLive() throws IOException {
+    static LiveConfiguration configured(MockEnvironment env) {
         var config = new AiModelConfiguration();
-        var adapters = List.of(config.chatCompletionsAdapter());
-        var valid = config.liveProvider(environment(), adapters);
-        assertNotNull(valid);
-        assertEquals(5000, valid.maxOutputTokens());
-        assertEquals(Duration.ofSeconds(60), valid.requestTimeout());
-        assertEquals("json_schema", valid.responseFormat());
-        assertEquals(valid.configDigest(), config.liveProvider(
-                environment().withProperty("AI_BASE_URL", "https://gateway.example/v1/"), adapters).configDigest());
-        assertNull(config.liveProvider(environment(), List.of(adapters.getFirst(), adapters.getFirst())));
-        for (String[] pair : List.of(new String[]{"AI_PROTOCOL", "unknown"},
-                new String[]{"AI_LIVE_ENABLED", "false"}, new String[]{"AI_API_KEY", ""},
-                new String[]{"AI_BASE_URL", "http://localhost:8080"}, new String[]{"AI_BASE_URL", "https://u:p@a"},
-                new String[]{"AI_BASE_URL", "https://a/b?q=1"}, new String[]{"AI_BASE_URL", "https://a/b/../c"},
-                new String[]{"AI_TOKEN_PARAMETER", "unknown"}, new String[]{"AI_REQUEST_TIMEOUT", "2s"},
-                new String[]{"AI_CONNECT_TIMEOUT", "1"}, new String[]{"AI_RESPONSE_FORMAT", "unknown"},
-                new String[]{"AI_MAX_OUTPUT_TOKENS", "0"}, new String[]{"monitor.ai.execution.max-retries", "1"},
-                new String[]{"monitor.ai.execution.max-concurrency", "2"})) {
-            assertNull(config.liveProvider(environment().withProperty(pair[0], pair[1]), adapters), pair[0]);
+        return config.liveConfiguration(env, List.of(config.chatCompletionsAdapter()));
+    }
+
+    @Test void onlyOneRegisteredProtocolAndValidSettingsEnableLive() throws IOException {
+        var actual = configured(environment());
+        assertNull(actual.issue());
+        assertNotNull(actual.provider());
+        assertEquals("vendor/model-id", actual.provider().model());
+        assertEquals(Duration.ofSeconds(60), actual.provider().requestTimeout());
+        assertEquals("json_schema", actual.provider().responseFormat());
+        assertEquals(actual.provider().configDigest(), configured(
+                environment().withProperty("AI_BASE_URL", "https://gateway.example/v1/")).provider().configDigest());
+        var config = new AiModelConfiguration();
+        var adapter = config.chatCompletionsAdapter();
+        var duplicate = config.liveConfiguration(environment(), List.of(adapter, adapter));
+        assertNull(duplicate.provider());
+        assertEquals("所选模型协议重复注册", duplicate.issue());
+        assertEquals(new LiveConfiguration(null, null), configured(environment()
+                .withProperty("AI_LIVE_ENABLED", "false").withProperty("AI_MODEL", "")));
+    }
+
+    @Test void diagnosesInvalidSettingsWithoutEchoingValues() throws IOException {
+        for (String[] setting : List.of(new String[]{"AI_PROTOCOL", "unknown", "未注册所选模型协议"},
+                new String[]{"AI_LIVE_ENABLED", "yes", "Live 开关无效"},
+                new String[]{"AI_BASE_URL", "", "未配置模型地址"},
+                new String[]{"AI_MODEL", "bad model", "模型名称"},
+                new String[]{"AI_API_KEY", "", "HTTPS 模型服务缺少 API 密钥"},
+                new String[]{"AI_API_KEY", "secret key", "模型 API 密钥格式无效"},
+                new String[]{"AI_TOKEN_PARAMETER", "unknown", "输出上限参数无效"},
+                new String[]{"AI_REQUEST_TIMEOUT", "2s", "连接超时不能超过请求总时限"},
+                new String[]{"AI_REQUEST_TIMEOUT", "0s", "请求总时限无效"},
+                new String[]{"AI_CONNECT_TIMEOUT", "1", "连接超时无效"},
+                new String[]{"AI_RESPONSE_FORMAT", "unknown", "模型输出策略无效"},
+                new String[]{"AI_MAX_OUTPUT_TOKENS", "0", "最大输出 Token 数"},
+                new String[]{"AI_MAX_OUTPUT_TOKENS", "unknown", "最大输出 Token 数"},
+                new String[]{"monitor.ai.execution.max-retries", "1", "Live 自动重试"},
+                new String[]{"monitor.ai.execution.max-concurrency", "2", "Live 并发数"})) {
+            var invalid = configured(environment().withProperty(setting[0], setting[1]));
+            assertNull(invalid.provider(), setting[0]);
+            assertTrue(invalid.issue().startsWith(setting[2]), setting[0]);
+            assertFalse(invalid.issue().contains("secret"));
         }
     }
 
-    @Test void noCredentialsAndMalformedSettingsLeaveOptionalProviderAbsent() {
+    @Test void onlyCanonicalLoopbackCanUseHttpWithoutAKey() throws IOException {
+        for (String address : List.of("http://127.0.0.1:8080/v1", "http://[::1]:8080/v1/", "http://127.0.0.1")) {
+            var live = configured(environment().withProperty("AI_API_KEY", "").withProperty("AI_BASE_URL", address));
+            assertNull(live.issue(), address);
+            assertNotNull(live.provider(), address);
+        }
+        for (String address : List.of("http://localhost:8080", "http://127.1", "http://127.0.0.2",
+                "http://0.0.0.0", "http://127.0.0.1.invalid", "http://[::ffff:127.0.0.1]",
+                "http://[0:0:0:0:0:0:0:1]", "http://[::1%25zone]", "http://127.0.0.1:",
+                "http://127.0.0.1:0", "http://127.0.0.1:65536", "http://127.0.0.1:080",
+                "http://127.0.0.1@example.invalid", "http://user:secret@127.0.0.1",
+                "https://user:secret@example.invalid", "https://a/b?q=secret", "https://a/#fragment",
+                "https://a/b/../c", "https://a/../b", "https://a/%2e", "https://a//b", "https://[")) {
+            var invalid = configured(environment().withProperty("AI_BASE_URL", address));
+            assertNull(invalid.provider(), address);
+            assertTrue(invalid.issue().startsWith("模型地址无效"), address);
+            assertFalse(invalid.issue().contains("secret"));
+        }
+    }
+
+    @Test void malformedSettingsOrClientFailureProduceASafeBean() throws IOException {
         new ApplicationContextRunner().withUserConfiguration(AiModelConfiguration.class)
-                .withPropertyValues("monitor.ai.live-enabled=true", "monitor.ai.execution.request-timeout=bad")
+                .withPropertyValues("monitor.ai.live-enabled=bad")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
                     assertNull(context.getBeanProvider(LiveProvider.class).getIfAvailable());
+                    var result = context.getBean(LiveConfiguration.class);
+                    assertNull(result.provider());
+                    assertTrue(result.issue().startsWith("Live 开关无效"));
                 });
+        AiProtocolAdapter broken = new AiProtocolAdapter() {
+            public String protocol() { return "chat-completions"; }
+            public ChatModel create(AiModelProperties settings, String schema) {
+                throw new IllegalArgumentException(settings.apiKey());
+            }
+        };
+        assertEquals(new LiveConfiguration(null, "模型客户端初始化失败"),
+                new AiModelConfiguration().liveConfiguration(environment(), List.of(broken)));
+    }
+
+    @Test void missingSchemaIsReportedSeparatelyFromClientFailure() throws IOException {
+        var thread = Thread.currentThread();
+        var previous = thread.getContextClassLoader();
+        var env = environment();
+        try {
+            thread.setContextClassLoader(new ClassLoader(previous) {
+                @Override public InputStream getResourceAsStream(String name) {
+                    if (name.equals("prompts/answer-analysis/v5/schema.json")) return null;
+                    return super.getResourceAsStream(name);
+                }
+            });
+            assertEquals(new LiveConfiguration(null, "分析提示词或输出 Schema 缺失或无效"), configured(env));
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
     }
 
     @Test void pluginUsesOnlyChatModelAndCallsOnce() throws IOException {
@@ -79,8 +152,8 @@ class AnalysisModelTest {
             }
         };
         var config = new AiModelConfiguration();
-        var provider = config.liveProvider(environment().withProperty("AI_PROTOCOL", alternate.protocol()),
-                List.of(config.chatCompletionsAdapter(), alternate));
+        var provider = config.liveConfiguration(environment().withProperty("AI_PROTOCOL", alternate.protocol()),
+                List.of(config.chatCompletionsAdapter(), alternate)).provider();
         assertNotNull(provider);
         var outcome = provider.analyze(INPUT);
         assertEquals(1, calls.get());
@@ -91,12 +164,20 @@ class AnalysisModelTest {
     }
 
     @Test void promptPreservesTemplateAndBindsExactlyTheFourInputFields() throws IOException {
-        var settings = AiModelProperties.read(environment(), false);
+        var settings = AiModelProperties.read(environment(), "chat-completions");
         var prompts = AnalysisPromptFactory.load("json_schema");
-        var system = new ClassPathResource("prompts/answer-analysis/v2/system.txt")
+        var system = new ClassPathResource("prompts/answer-analysis/v5/system.txt")
                 .getContentAsString(StandardCharsets.UTF_8);
         var messages = prompts.create(INPUT).getInstructions();
         assertEquals(system, messages.getFirst().getText());
+        assertTrue(system.contains("needs_verification 按整条回答判断"));
+        assertTrue(system.contains("其他对象乙"));
+        assertTrue(system.contains("通用场景"));
+        assertTrue(system.contains("无需人工核验"));
+        assertTrue(system.contains("必须覆盖风险原句"));
+        assertFalse(new ClassPathResource("prompts/answer-analysis/v4/system.txt").exists());
+        assertTrue(system.contains("review_required"));
+        assertFalse(new ClassPathResource("prompts/answer-analysis/v2/system.txt").exists());
         var user = messages.getLast().getText();
         var node = AnalysisPromptFactory.JSON.readTree(user);
         assertEquals(4, node.size());
@@ -106,17 +187,23 @@ class AnalysisModelTest {
         assertEquals(INPUT.sourceUrl(), node.get("source_url").asString());
         assertFalse(settings.toString().contains("unit-test-key"));
         assertFalse(INPUT.toString().contains(INPUT.rawAnswer()));
-        assertEquals((system + user + prompts.schema()).getBytes(StandardCharsets.UTF_8).length, prompts.inputBytes(INPUT));
         assertTrue(prompts.inputDigest(INPUT).matches("[a-f0-9]{64}"));
-        assertNotEquals(prompts.inputDigest(INPUT), prompts.inputDigest(AnalysisRequestInfo.sample("CAP-0017-01")));
+        assertNotEquals(prompts.inputDigest(INPUT), prompts.inputDigest(
+                new AnalysisInput(INPUT.targetName(), INPUT.question(), "不同回答", INPUT.sourceUrl())));
         assertNotEquals(prompts.inputDigest(INPUT), AnalysisPromptFactory.load("prompt_json").inputDigest(INPUT));
-        assertEquals(settings.digest(), AiModelProperties.read(environment().withProperty("AI_API_KEY", "new-key"), true).digest());
-        assertNotEquals(settings.digest(), AiModelProperties.read(environment().withProperty("AI_TOKEN_PARAMETER", "max_completion_tokens"), false).digest());
-        assertNotEquals(settings.digest(), AiModelProperties.read(environment().withProperty("AI_MAX_OUTPUT_TOKENS", "100"), false).digest());
+        assertEquals(settings.digest(), configured(environment().withProperty("AI_API_KEY", "new-key")).provider().configDigest());
+        for (String[] change : List.of(new String[]{"AI_MODEL", "other-model"},
+                new String[]{"AI_BASE_URL", "https://other.example/v1"},
+                new String[]{"AI_TOKEN_PARAMETER", "max_completion_tokens"},
+                new String[]{"AI_RESPONSE_FORMAT", "json_object"},
+                new String[]{"AI_MAX_OUTPUT_TOKENS", "100"}, new String[]{"AI_REQUEST_TIMEOUT", "50s"})) {
+            assertNotEquals(settings.digest(), configured(environment().withProperty(change[0], change[1]))
+                    .provider().configDigest());
+        }
         assertThrows(IllegalArgumentException.class, () -> new AnalysisPromptFactory(system, "{}", "json_schema"));
         assertThrows(IllegalArgumentException.class, () -> new AnalysisPromptFactory("", prompts.schema(), "json_schema"));
         assertThrows(IllegalArgumentException.class,
-                () -> new AnalysisPromptFactory(system.replace("输出字段：summary","输出字段：result"),
+                () -> new AnalysisPromptFactory(system.replace("5. summary", "5. result"),
                         prompts.schema(), "json_schema"));
     }
 

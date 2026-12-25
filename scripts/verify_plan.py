@@ -5,11 +5,10 @@ WEB = Path("apps/web")
 API = Path("services/business-service")
 SPEC = Path("contracts/openapi/web-business/api.json")
 PROFILES = ("check", "docs", "web", "backend", "contract", "full")
-UNIT = {"AnalysisServiceTest", "MergeTest", "StatusTest", "StructureTest"}
+UNIT = {"ReviewTest", "MergeTest", "StatusTest", "StructureTest"}
 POSTGRES = {"DatabaseTest", "WorkbenchTest"}
-AI_TESTS = {"AnalysisModelTest", "ChatCompletionsAdapterTest", "LivePlaybackTest", "LiveGrantTest"}
+AI_TESTS = {"AnalysisModelTest", "ChatCompletionsAdapterTest", "LivePlaybackTest", "EvidenceTest"}
 GATE = {"scripts/verify.py", "scripts/verify.sh", "scripts/verify_plan.py", "scripts/test_verify.py"}
-FIXTURES = {"seed_all.json", "dataset_manifest.json"}
 BUILD_CONFIG = {"package.json", "pnpm-lock.yaml", "next.config.ts", "postcss.config.mjs", "tsconfig.json"}
 STACK = {"compose.yaml", "scripts/smoke.sh", "scripts/smoke.yaml",
          "apps/web/Dockerfile", "apps/web/.dockerignore",
@@ -31,7 +30,7 @@ def impact(name):
         return "隔离栈或容器制品", {"smoke"}
     if name in {".env.example", ".env.local.example", ".gitignore"}:
         return "环境样例或文件清单", {"structure"}
-    if name.startswith("docs/source/") and path.name in FIXTURES:
+    if name.startswith("docs/source/") and path.name == "seed_all.json":
         return "服务打包的演示数据", {"WorkbenchTest"}
     if name.startswith("docs/") or path.suffix == ".md":
         return "文档或项目指令", {"structure"}
@@ -67,42 +66,46 @@ def impact(name):
             return "Web 组件及端内消费者", {"web"}
     if API in path.parents:
         rel = path.relative_to(API).as_posix()
-        if rel.startswith("src/test/") and path.stem in AI_TESTS:
-            return "AI 模型或授权测试", {path.stem}
+        if "/com/japhy/demo/analysis/" in rel and path.suffix == ".java" and not path.exists():
+            return "移除分析组件或测试，检查剩余调用方", AI_TESTS | {"StructureTest", "WorkbenchTest"}
+        if rel.startswith("src/test/") and path.stem in AI_TESTS | {"MockAnalysisProviderTest"}:
+            return "AI 模型或证据测试", {path.stem}
         if rel.startswith("src/test/") and path.stem in UNIT | POSTGRES:
             return "Java 测试类", {path.stem}
         if rel in {"pom.xml", "mvnw", "mvnw.cmd"} or rel.startswith(".mvn/"):
             return "Java 依赖、打包或构建工具", {"verify"}
-        if rel.endswith("/V8__live_analysis.sql"):
+        if rel == "src/main/resources/db/migration/V1__init.sql":
             return "Live 调用与迁移", POSTGRES | {"LivePlaybackTest"}
         if rel.startswith("src/main/resources/db/"):
             return "数据库迁移与真实 PostgreSQL", POSTGRES
         if rel.startswith("src/main/resources/prompts/answer-analysis/"):
-            return "模型提示词、Schema 和授权摘要", AI_TESTS
+            return "模型提示词、Schema 和输入校验", AI_TESTS
         if rel.startswith("src/main/resources/prompts/"):
-            return "Mock 解析提示和队列结果", {"AnalysisServiceTest", "DatabaseTest"}
+            return "Mock 解析提示和队列结果", {"DatabaseTest"}
         if rel == "src/main/resources/application.properties" or path.name == "MonitorApplication.java":
             return "服务启动配置和运行链路", {"smoke", *POSTGRES}
         if rel.startswith("src/main/java/") and path.suffix == ".java":
             if path.stem.endswith("Controller"):
                 return "HTTP 提供方", {"contract"}
             if path.stem.endswith("Worker"):
-                return "定时调度、事务和恢复", {"smoke", *POSTGRES, "AnalysisServiceTest"}
+                return "定时调度、事务和恢复", {"smoke", *POSTGRES}
             if path.stem == "Merge":
                 return "合并规则", {"MergeTest", "StructureTest"}
-            if path.stem in {"AnalysisService", "DraftProvider"}:
-                return "分析业务逻辑", {"AnalysisServiceTest", "StructureTest"}
-            if path.stem in {"JobStore", "QueuePort", "MockProvider"}:
-                return "分析队列和持久化", {"AnalysisServiceTest", "StructureTest", "DatabaseTest"}
             if "/analysis/infrastructure/ai/" in rel:
                 return "Spring AI 协议与模型适配", AI_TESTS | {"StructureTest"}
+            if path.stem == "MockAnalysisProvider":
+                return "本地正文与草稿生成", {"MockAnalysisProviderTest", "WorkbenchTest", "StructureTest"}
             if path.stem in {"AnalysisDraft", "AnalysisInput", "AnalysisOutcome", "AnalysisDraftProvider",
-                             "LiveProvider", "GrantSource", "FileGrantSource", "AnalysisProviderRouter",
-                             "Playback", "MockAnalysisProvider", "Evidence", "ReplayService", "VersionStore",
+                             "LiveProvider", "LiveConfiguration", "AnalysisProviderRouter",
+                             "Playback", "Evidence", "ReplayService", "VersionStore",
                              "Results", "WorkPort"}:
-                return "重放、授权、证据校验和版本留存", {"WorkbenchTest", "StructureTest", "LivePlaybackTest", "LiveGrantTest"}
+                return "重放、模式选择、证据校验和版本留存", {"WorkbenchTest", "StructureTest", "LivePlaybackTest", "EvidenceTest", "MockAnalysisProviderTest"}
             if path.stem in {"Catalog", "Imports"}:
                 return "导入与合并", {"MergeTest", "WorkbenchTest", "StructureTest"}
+            if path.stem == "Review":
+                return "巡检分类与工作台恢复", {"ReviewTest", "WorkbenchTest", "StructureTest"}
+            if path.stem == "AuditStore":
+                return "巡检快照与升级读取", POSTGRES | {"StructureTest"}
             if any(f"/{area}/" in rel for area in ("audit", "monitoring", "workbench")):
                 return "导入、巡检、工作台及其数据", {"WorkbenchTest", "StructureTest"}
     return "影响范围未映射", {"unknown"}
@@ -137,7 +140,7 @@ def select(profile, paths):
         filters = []
         selected.add("web")
     needs_web = bool(filters or selected & {"web", "build", "sidebar"})
-    java = sorted(selected & (UNIT | POSTGRES | AI_TESTS))
+    java = sorted(selected & (UNIT | POSTGRES | AI_TESTS | {"MockAnalysisProviderTest"}))
     commands = []
 
     def add(key, cwd, *argv):
@@ -154,7 +157,7 @@ def select(profile, paths):
         add("dev-script", ".", "bash", "-n", "scripts/dev.sh")
     if "live-compose" in selected:
         add("live-compose", ".", "env", "DB_PASSWORD=test-only", "AI_BASE_URL=https://gateway.invalid/v1",
-            "AI_MODEL=test-model", "AI_API_KEY=test-only", "AI_AUTHORIZATION_DIR=/run/test-grants",
+            "AI_MODEL=test-model", "AI_API_KEY=test-only",
             "docker", "compose", "-f", "compose.yaml", "-f", "compose.live.yaml", "config", "--quiet")
     if needs_web:
         add("toolchain", WEB, "node", "-e", """const p = require('./package.json');

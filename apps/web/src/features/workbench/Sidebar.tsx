@@ -62,7 +62,7 @@ export function WorkbenchSidebar({ monitoring, overviewHref, tasksHref, open }: 
   const current = monitoring ? "tasks" : "overview";
   const tools = [
     { label: "监测配置", panel: "config", Icon: IconConfigStroked },
-    { label: "演示设置", panel: "settings", Icon: IconSettingStroked },
+    { label: "工作台设置", panel: "settings", Icon: IconSettingStroked },
   ] as const;
   return (
     <Sidebar title={<Mark />} collapsedKey="ai-monitor-workbench.sidebar.collapsed">

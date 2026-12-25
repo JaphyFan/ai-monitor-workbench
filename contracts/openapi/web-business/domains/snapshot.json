@@ -361,7 +361,7 @@
     }
   },
   "Scan": {
-    "description": "原巡检的固定结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
+    "description": "全量巡检按查看范围筛选后的历史结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -414,9 +414,8 @@
         }
       },
       "issues": {
-        "description": "原巡检问题和告警明细。空数组表示未发现问题或告警，null 表示旧巡检仅保存了摘要。",
+        "description": "原巡检问题和告警明细。空数组表示未发现问题或告警。",
         "type": "array",
-        "nullable": true,
         "items": {
           "$ref": "#/ScanIssue"
         }
@@ -521,6 +520,7 @@
         }
       },
       "scan": {
+        "description": "未指定 scanId 时读取当前代次、观察时点最近完成的全量巡检。指定编号时只查该次巡检，历史局部巡检须匹配原范围。按对象、平台和业务日期筛选历史结果，无匹配项返回零计数，无匹配快照返回 null。",
         "nullable": true,
         "allOf": [
           {

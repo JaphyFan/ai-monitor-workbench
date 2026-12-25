@@ -56,8 +56,8 @@ function validate(field: Field, value: unknown): boolean {
 export function matches(name: keyof typeof schema, value: unknown) {
   if (!Object.hasOwn(schema, name) || !validate(schema[name], value)) return false;
   if (name === "Command") {
-    const { action, analysisMode, fail } = value as components["schemas"]["Command"];
-    if (action === "parse") return analysisMode === "mock" || (analysisMode === "live" && !fail);
+    const { action, analysisMode } = value as components["schemas"]["Command"];
+    if (action === "parse") return analysisMode === "mock" || analysisMode === "live";
     return analysisMode === (action === "collect" || action === "retry" ? "mock" : "none");
   }
   return name !== "Scan" || validScan(value as components["schemas"]["Scan"]);
@@ -65,7 +65,6 @@ export function matches(name: keyof typeof schema, value: unknown) {
 
 function validScan({ total, missing, issues }: components["schemas"]["Scan"]) {
   if (missing > total) return false;
-  if (issues === null) return true;
   // Later recoveries change the live task list, never the counts of this inspection.
   return (
     issues.length <= total &&
@@ -99,7 +98,11 @@ export function validDetail(detail: components["schemas"]["Detail"]) {
     ) &&
     versions.every((v) => v.value.task_key === row.key && byCapture.has(v.value.capture_id)) &&
     attempts.every(
-      (a) => a.task_key === row.key && (!a.capture_id || byCapture.has(a.capture_id)),
+      (a) =>
+        a.task_key === row.key &&
+        /^ATT-[0-9]{4,}-[0-9]{2,}$/.test(a.attempt_code) &&
+        a.attempt_code.endsWith(`-${String(a.attempt_no).padStart(2, "0")}`) &&
+        (!a.capture_id || byCapture.has(a.capture_id)),
     ) &&
     liveOptions.length === captures.length &&
     new Set(liveOptions.map((o) => o.captureId)).size === captures.length &&
@@ -119,5 +122,54 @@ export function validDetail(detail: components["schemas"]["Detail"]) {
       const result = byVersion.get(attempt.result_version);
       return result?.model_mode === mode && result.capture_id === attempt.capture_id;
     })
+  );
+}
+
+export function validReport(
+  request: components["schemas"]["ReportRequest"],
+  { difference, entries, preview, history, rule }: components["schemas"]["ReportDetail"],
+) {
+  const { key, action } = request;
+  const sameKey = (value: components["schemas"]["ReportKey"]) =>
+    value.brand === key.brand &&
+    value.platform === key.platform &&
+    value.day === key.day &&
+    value.at === key.at;
+  const saved = history.find((item) => item.rule === rule);
+  const valid = entries.filter((item) => !item.exclusion);
+  const mentions = valid.filter((item) => item.mentioned).length;
+  const rate = valid.length ? Math.round((10000 * mentions) / valid.length) / 10000 : null;
+  return (
+    sameKey(difference) &&
+    history.every(
+      (item) =>
+        sameKey(item.difference) &&
+        item.reason.trim() &&
+        Number.isFinite(Date.parse(item.correctedAt)),
+    ) &&
+    new Set(history.map((item) => item.rule)).size === history.length &&
+    (action !== "confirm" || saved !== undefined) &&
+    (!saved ||
+      Object.entries(difference).every(
+        ([name, value]) => saved.difference[name as keyof typeof difference] === value,
+      )) &&
+    (action === "recalculate" && !saved ? /^[a-f0-9]{64}$/.test(preview) : preview === "") &&
+    entries.every(
+      (item) =>
+        item.task.endsWith(`|${key.platform}|${key.day}`) &&
+        (item.version === null
+          ? !!item.exclusion &&
+            item.mentioned === null &&
+            item.result === null &&
+            item.analyzedAt === null
+          : item.mentioned !== null &&
+            !!item.result &&
+            !!item.analyzedAt &&
+            item.analyzedAt <= key.at),
+    ) &&
+    new Set(entries.map((item) => item.task)).size === difference.actualExpected &&
+    new Set(valid.map((item) => item.task)).size === valid.length &&
+    valid.length === difference.actual &&
+    rate === difference.actualRate
   );
 }

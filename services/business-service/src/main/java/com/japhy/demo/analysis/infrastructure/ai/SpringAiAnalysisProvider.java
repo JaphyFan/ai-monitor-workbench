@@ -19,15 +19,11 @@ final class SpringAiAnalysisProvider implements LiveProvider {
         this.prompts = prompts;
     }
 
-    @Override public String baseUrl() { return settings.baseUrl(); }
     @Override public String model() { return settings.model(); }
     @Override public String responseFormat() { return settings.responseFormat(); }
-    @Override public String protocol() { return settings.protocol(); }
-    @Override public int maxOutputTokens() { return settings.maxOutputTokens(); }
     @Override public Duration requestTimeout() { return settings.requestTimeout(); }
     @Override public String configDigest() { return settings.digest(); }
     @Override public String inputDigest(AnalysisInput input) { return prompts.inputDigest(input); }
-    @Override public int inputBytes(AnalysisInput input) { return prompts.inputBytes(input); }
 
     @Override public AnalysisOutcome analyze(AnalysisInput input) {
         try {

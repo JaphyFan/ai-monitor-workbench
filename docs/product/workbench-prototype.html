@@ -75,7 +75,6 @@ button:disabled,select:disabled{cursor:default;opacity:.58}
 .sep{height:18px;border-left:1px solid #d8e1e3;margin:0 8px}
 .status{font-size:12px;color:var(--sub)}
 .status .dot{background:#04997d;box-shadow:0 0 0 4px #eef8f5;width:7px;height:7px}
-.down .dot{background:var(--red);box-shadow:0 0 0 4px #fff2eb}
 main{padding:26px 0 30px}
 .foot{text-align:center;margin-top:20px}
 .notice,.alert{display:flex;align-items:center;gap:11px;padding:13px 16px;background:#fff2e5;color:#893e14;border-radius:10px;font-size:13px}
@@ -310,10 +309,6 @@ summary::marker{color:var(--teal)}
 .prefs label>span:first-child{flex:1;font-weight:550}
 .prefs small{display:block;margin-top:4px;font-weight:400}
 .prefs .field select{padding-left:11px;font-size:13px}
-.prefs input{position:relative;appearance:none;width:41px;height:24px;flex:none;background:#758990;border-radius:20px;margin:0;cursor:pointer;transition:background .2s}
-.prefs input:checked{background:var(--action)}
-.prefs input:before{position:absolute;content:"";background:white;top:3px;left:3px;border-radius:50%;width:18px;height:18px;box-shadow:0 1px 4px #04211d29;transition:transform .2s}
-.prefs input:checked:before{transform:translateX(17px)}
 .prefs .actions{border-top:1px solid var(--line);padding-top:18px}
 .prefs .actions .btn{padding-inline:22px}
 .prefs .actions .ghost{margin-left:-9px}
@@ -743,7 +738,7 @@ const sharedKey=KEY+'.progress', viewKey=KEY+'.view';
 const emptyProgress=()=>({loaded:false,at:initialTime,changes:[],jobs:{}});
 const emptyView=()=>({asset:'',day:'',platform:'',view:'all',issue:'',query:'',page:1,scan:null,last:null});
 let S={...emptyProgress(),...emptyView()}, saved=null, mem=false;
-let offline=false,failNext=false,loading=false,loadError=false,openId=null,version=null,prevRow=0,toastTimer,scanFail='',showDiff=false;
+let loading=false,loadError=false,openId=null,version=null,prevRow=0,toastTimer,showDiff=false;
 const take=defaults=>Object.fromEntries(Object.keys(defaults()).map(k=>[k,S[k]]));
 function restore(data){
  Object.assign(S,emptyProgress(),data);
@@ -771,7 +766,7 @@ function sync(){
  saved=raw;restore(JSON.parse(raw));
  if(!S.loaded||prev!==S.at){
   if(dialog.open)dialog.close();
-  Object.assign(S,emptyView());showDiff=false;scanFail=''
+  Object.assign(S,emptyView());showDiff=false
  }
  renderProgress();
  if(settings.open)prefs()
@@ -794,7 +789,8 @@ window.addEventListener('storage',e=>{if(e.key===sharedKey)sync()});
 const toast=message=>{clearTimeout(toastTimer);$('#toast').textContent=message;toastTimer=setTimeout(()=>$('#toast').textContent='',3200)};
 const stamp=()=>S.at;
 const time=s=>s?.replace('T',' ').slice(0,19)??'—';
-const percent=(n,d)=>d?parseFloat((n*100/d).toFixed(2))+'%':'—';
+const percentage=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:2});
+const percent=(n,d)=>d?percentage.format(n/d):'—';
 const scopeKey=()=>[S.asset,S.platform,S.day,S.at].join('|');
 const ready=t=>t.business_date<=S.at.slice(0,10);
 const inspectionDue=t=>t.analysis_due_at.slice(0,11)+'09:00:00'<=S.at;
@@ -841,15 +837,15 @@ function compareSnapshot(m,i){
  const rows=seedTasks.filter(t=>t.brand_id===m.brand_id&&t.business_date===m.business_date&&t.platform===m.platform);
  const results=rows.map(t=>t.results.filter(r=>r.model_mode==='seed_mock'&&r.analyzed_at<=m.generated_at+':00'&&!check(t,r)).at(-1)).filter(Boolean);
  const n=results.length,mentions=results.filter(r=>r.brand_mentioned).length;
- const rate=n?Number((mentions/n).toFixed(4)):'';
+ const reportedRate=m.reported_mention_rate===''||m.reported_mention_rate==null?'—':percent(m.reported_mention_rate,1);
+ const actualRate=percent(mentions,n);
  const reasons=[];
  if(m.expected_tasks!==rows.length)reasons.push('应有数');
  if(m.reported_completed!==n)reasons.push('完成数');
- if(m.reported_mention_rate!==rate)reasons.push('提及率');
- return {...m,i,n,mentions,reasons}
+ if(reportedRate!==actualRate)reasons.push('目标提及率');
+ return {...m,i,n,reportedRate,actualRate,reasons}
 }
 const stage=j=>{const ms=Date.now()-j.at;return ms<480?'排队中':ms<1120&&j.collect?'补采中':ms<1680?'解析中':'校验中'};
-const phase=t=>offline?'状态待确认':t.exec;
 function collected(t,j){
  return {task_key:t.task_key,asset_id:t.asset_id,platform:t.platform,business_date:t.business_date,intent_id:t.intent_id,
   capture_id:`MOCK-${t.i+1}-${j.attempt_no}`,source_url:t.fixture.source_url,raw_answer:t.fixture.raw_answer,captured_at:j.when,payload_valid:true}
@@ -906,7 +902,8 @@ const steps={
 };
 const historyMatch=(t,k)=>k==='重复执行'?t.duplicate:t.invalid.some(r=>check(t,r)===k);
 const matches=(t,k)=>!k||t.delivery===k||(S.view==='todo'?t.problem===k:t.problem===k||t.warnings.includes(k));
-const inView=t=>S.view==='todo'?!!t.problem:S.view==='past'?t.past:true;
+const resolvedHistory=t=>t.past&&!!t.effective;
+const inView=t=>S.view==='todo'?!!t.problem:S.view==='past'?resolvedHistory(t):true;
 function tabRows(rows){
  const query=S.query.trim().toLowerCase();
  return rows.filter(t=>inView(t)&&matches(t,S.issue)&&(!query||
@@ -952,20 +949,17 @@ function showConfig(){
 
 function header(){
  const tool=(act,icon,label)=>`<button class="ghost" data-act="${act}" aria-label="${label}" title="${label}" ${act==='refresh'?'':`aria-haspopup="dialog" aria-controls="${act}"`}>${I(icon)}<span>${label}</span></button>`;
- $('#tools').innerHTML=`<span class="status line ${offline?'down':''}"><i class="dot"></i>${offline?'已断开':'本地模拟'}</span><span class="tag">Mock</span><span class="sep"></span>${tool('config','Boxes','监测配置')}${S.loaded?tool('refresh','RefreshCw','刷新状态'):''}${tool('settings','Settings2','演示设置')}`;
- $('#warning').innerHTML=offline?`<div class="notice" role="alert"><div class="line">${I('WifiOff')}模拟服务已断开，任务状态待确认。</div><button data-act="refresh">刷新状态</button></div>`:mem?'<div class="notice" role="alert">浏览器未开放本地存储，刷新后将丢失本次演示的改动。</div>':'';
+ $('#tools').innerHTML=`<span class="status line"><i class="dot"></i>本地模拟</span><span class="tag">Mock</span><span class="sep"></span>${tool('config','Boxes','监测配置')}${S.loaded?tool('refresh','RefreshCw','刷新状态'):''}${tool('settings','Settings2','演示设置')}`;
+ $('#warning').innerHTML=mem?'<div class="notice" role="alert">浏览器未开放本地存储，刷新后将丢失本次演示的改动。</div>':'';
 }
 async function loadDemo(){
- const fail=failNext;
- loading=true;loadError=false;failNext=false;
+ loading=true;loadError=false;
  const step=async message=>{
   loadStep=message;draw();
   await new Promise(done=>setTimeout(done,420));
-  if(offline)throw Error('连接已断开，请恢复连接后重试')
  };
  try{
   await step(`读取配置 · ${monitored.length} 个对象 · ${db.intents.length} 个提问 · ${sources.length} 个平台`);
-  if(fail)throw Error('模拟加载失败，请重试');
   const plan=generatePlan();
   await step(`已生成 ${plan.length} 项计划，正在核对应有清单…`);
   verifyPlan(plan);
@@ -984,7 +978,7 @@ function intro(){
  <div class="introBody"><div class="eyebrow line">${I('Database')} 离线样本</div>
  <h2>哪些 AI 平台<br>提到了你的品牌？</h2>
  <p>对比各平台的提及率，核对原始回答。运行巡检后，可补采缺失的回答或重新解析异常结果。</p>
- <button class="btn primary" id="load" data-act="load" ${loading||offline?'disabled':''}>${loading?I('LoaderCircle','spin')+'正在加载…':(loadError?'重试加载':'加载测试数据')+I('ArrowRight')}</button>
+ <button class="btn primary" id="load" data-act="load" ${loading?'disabled':''}>${loading?I('LoaderCircle','spin')+'正在加载…':(loadError?'重试加载':'加载测试数据')+I('ArrowRight')}</button>
  <small role="status" class="loadStatus">${loadError?`<span class="negative">${html(loadError)}</span>`:loading?html(loadStep):'仅在当前浏览器保存演示记录'}</small></div>
  <div class="planPreview"><div class="spread"><h3>监测计划</h3><small>${dates[0]} 至 ${dates.at(-1).slice(5)}</small></div>
  <div class="planNumbers">${[[monitored.length,'监测对象'],[dates.length,'业务日'],[planSize(),'预计任务']].map(([n,label])=>`<div><b class="num">${n}</b><small>${label}</small></div>`).join('')}</div>
@@ -1002,7 +996,7 @@ function controls(rows){
  ${field('platform','AI 平台','Layers',option('','全部平台',S.platform)+platforms.map(p=>option(p,p,S.platform)).join(''))}
  ${field('day','业务日期','CalendarDays',option('','全部日期',S.day)+dates.filter(d=>tasks.some(t=>t.business_date===d&&ready(t))).map(d=>option(d,d,S.day)).join(''))}
  <button class="ghost" data-act="clear" ${lock}>${I('RotateCcw')}重置</button>
- <button class="btn primary" data-act="audit" id="audit" ${S.scan||offline?'disabled':''}>${S.scan?I('LoaderCircle','spin')+'巡检中…':I('ScanLine')+(scanFail?'重试巡检':'运行巡检')}</button>
+ <button class="btn primary" data-act="audit" id="audit" ${S.scan?'disabled':''}>${S.scan?I('LoaderCircle','spin')+'巡检中…':I('ScanLine')+'运行巡检'}</button>
  </div></section>${S.at<initialTime?`<p class="asof note">截至模拟时点，${rows.filter(t=>t.waiting).length} 项仍在等待采集或分析，不计入待恢复。</p>`:''}`
 }
 
@@ -1019,7 +1013,7 @@ function platformDetail(platform,{n,done,mentions}){
  ${measure('提及率',mentions,done,colors[platform])}</section>`
 }
 function metrics(rows){
- const totals=stats(rows),{n,done,missing,mentions}=totals;
+ const totals=stats(rows),{n,done,missing}=totals;
  return `<div class="overview">
  <section class="stats panel" aria-label="任务总览">
  <div class="figures"><figure class="dial">
@@ -1033,7 +1027,7 @@ function metrics(rows){
  <div class="stages" role="group" aria-label="任务阶段统计">${Object.entries(steps).map(([name,match])=>`<span>${name} <b class="num">${rows.filter(match).length}</b></span>`).join(I('ChevronRight'))}</div>
  </section>
  ${S.platform?platformDetail(S.platform,totals):`<section class="comparison panel" aria-label="平台表现">
- <header class="spread"><h2>平台表现</h2><small>整体提及率 <b class="num">${percent(mentions,done)}</b></small></header>
+ <header class="spread"><h2>平台表现</h2></header>
  <div class="platformRow head"><span>AI 平台</span><span>有效 / 应有</span><span>提及 / 有效</span><span>提及率</span></div>
  ${platforms.map(p=>{
  const s=stats(rows.filter(t=>t.platform===p)),m=percent(s.mentions,s.done);
@@ -1044,9 +1038,9 @@ function metrics(rows){
 }
 function row(t){
  const busy=S.jobs[t.i],ok=!!t.effective;
- const status=busy?phase(t):t.exec;
+ const status=t.exec;
  const label=busy?(ok?'复核中':'恢复中'):t.waiting?(t.caps.length?'等待分析':'等待采集'):ok?(t.effective.brand_mentioned?'已提及':'未提及'):t.exec===t.problem&&t.error?t.error:t.problem;
- const reason=[...t.warnings.filter(m=>m!==label).map(m=>ok&&['证据不符','引用不匹配'].includes(m)?'历史'+m:m),!ok&&t.error!==label?t.error:'',ok&&t.effective.recommended&&!t.warnings.length?'已推荐':''].filter(Boolean).join(' · ');
+ const reason=[...t.warnings.filter(m=>m!==label).map(m=>ok&&['证据不符','引用不匹配'].includes(m)?'历史'+m:m),!ok&&t.error!==label?t.error:'',ok&&t.effective.recommended&&!t.warnings.length?'已标记推荐':''].filter(Boolean).join(' · ');
  return `<div class="gridrow item" data-row="${t.i}" role="row"><div role="cell">
  <button class="question" data-task="${t.i}" aria-label="${html(t.question)}，${html(t.name)}，${t.platform}，${t.business_date}">${html(t.question)}</button>
  <div class="meta"><code>${html(t.asset_id)}</code>${html(t.name)}</div></div>
@@ -1056,7 +1050,6 @@ function row(t){
 }
 function report(rows){
  if(S.scan)return `<div class="summary spread" role="status"><span>正在检查当前范围内的 ${S.scan.n} 项任务</span><progress aria-label="巡检进度" id="progress" value="0" max="100"></progress></div>`;
- if(scanFail)return `<div class="summary spread" role="alert"><span>${html(scanFail)}</span><button class="btn" data-act="retryAudit" ${offline?'disabled':''}>重试巡检</button></div>`;
  const last=S.last;
  if(!last||last.hide||last.scope!==scopeKey())return '';
  const finding=(label,n,act)=>`<button class="finding" data-act="${act}" ${act==='all'?`data-problem="${label}"`:''}>${label} <b>${n}</b></button>`;
@@ -1075,7 +1068,7 @@ function reportTable(){
  ${differences().map(m=>`<div class="diff">
  <div><strong>${html(assets[m.brand_id].asset_name)} · ${m.platform}</strong><small>业务日 ${m.business_date}　快照 ${time(m.generated_at).slice(5,16)}</small></div>
  <div><small>完成数</small><b>${m.reported_completed} → ${m.n}</b></div>
- <div><small>提及率</small><b>${m.reported_mention_rate===''?'—':percent(Number(m.reported_mention_rate),1)} → ${percent(m.mentions,m.n)}</b></div>
+ <div><small>目标提及率</small><b>${m.reportedRate} → ${m.actualRate}</b></div>
  <span class="note">${m.reasons.join('、')}不符</span>
  </div>`).join('')}</div>`
 }
@@ -1086,13 +1079,13 @@ function list(rows){
  const last=S.last?.scope===scopeKey()?S.last:null;
  return `<section id="tasks" class="panel" aria-label="监测任务">
  <div class="taskTop spread"><div class="group"><h2>监测任务</h2>
- <div class="tabs">${[['all','全部',rows.length],['todo','待恢复',stats(rows).missing],['past','历史异常',rows.filter(t=>t.past).length]].map(([id,label,n])=>`<button id="${id}" data-act="${id}" aria-pressed="${S.view===id}">${label}${n===null?'':` <span>${n}</span>`}</button>`).join('')}</div>
+ <div class="tabs">${[['all','全部',rows.length],['todo','待恢复',stats(rows).missing],['past','历史异常',rows.filter(resolvedHistory).length]].map(([id,label,n])=>`<button id="${id}" data-act="${id}" aria-pressed="${S.view===id}">${label}${n===null?'':` <span>${n}</span>`}</button>`).join('')}</div>
  <small class="scanTime">${last?'上次巡检 '+time(last.time).slice(5,16):'当前范围未巡检'}</small></div>
  <div class="group taskTools">
  <label class="search">${I('Search')}<input type="search" id="query" value="${html(S.query)}" placeholder="搜索提问或编号" aria-label="搜索提问、对象或编号"></label>
  ${field('issue','问题或交付状态','ListFilter',option('','问题 / 交付状态',S.issue)+issueNames.map(k=>option(k,k+' · '+available.filter(t=>matches(t,k)).length,S.issue)).join(''))}</div></div>
  ${report(rows)}
- ${S.view==='past'?'<p class="subline note">历史告警可能重叠，每项任务只列一次。</p>':''}
+ ${S.view==='past'?'<p class="subline note">仅显示曾有异常且当前已有有效结果的任务，每项任务只列一次。</p>':''}
  <div id="results">${results(rows)}</div></section>`
 }
 function results(rows){
@@ -1149,11 +1142,11 @@ function sourceBox(t,cap,r){
  <div><h3>原始回答</h3><p class="answer">${answer}</p></div>
  <div><h3>AI 分析结论</h3>
  ${r?`<div class="conclusions">
- <div class="line">${badge(r.brand_mentioned?'已提及':'未提及',r.brand_mentioned?'good':'',false)}${badge(r.recommended?'已推荐':'未推荐',r.recommended?'good':'',false)}${check(t,r)?badge(check(t,r),'bad',false):''}</div>
+ <div class="line">${badge(r.brand_mentioned?'已提及':'未提及',r.brand_mentioned?'good':'',false)}${badge(r.recommended?'已标记推荐':'未标记推荐',r.recommended?'good':'',false)}${check(t,r)?badge(check(t,r),'bad',false):''}</div>
  <dl><dt>摘要</dt><dd>${html(r.summary)}</dd>
  <dt>证据原文</dt><dd>${idx<0?`<span class="negative">${html(evidence)} · 原文无此句</span>`:`<button data-act="locate" class="evidence" title="在原文中定位">${I('Quote')}${html(evidence)}</button>`}</dd>
- ${r.model_mode==='mock'?'<dt>推荐依据</dt><dd>同一分句需明确建议选用该对象。仅列为候选或建议比较，记为未推荐。</dd>':''}
- <dt>风险标记</dt><dd>${html(risks)}</dd></dl></div>`:'<p class="note">尚无分析结果。解析通过后可查看提及、推荐与证据。</p>'}</div></div>
+ ${r.model_mode==='mock'?'<dt>推荐标记依据</dt><dd>同一分句需明确建议选用该对象。仅列为候选或建议比较，不标记推荐。</dd>':''}
+ <dt>需核验提示</dt><dd>${html(risks)}</dd></dl></div>`:'<p class="note">尚无分析结果。解析通过后可查看提及、推荐标记与证据。</p>'}</div></div>
  <div class="source"><div class="spread"><h3>引用核对</h3>${r?badge(badLink?'引用不匹配':urls.length?'来源一致':'无引用',badLink?'bad':urls.length?'good':'',false):''}</div>
  <p><span>采集来源</span><code>${html(cap.source_url)}</code></p>
  <p><span>分析引用</span><code class="${badLink?'negative':''}">${urls.map(html).join('<br>')||(r?'未引用外部链接':'—')}</code></p></div>`
@@ -1162,7 +1155,7 @@ function history(t,expanded){
  return `<details class="history panel" ${expanded?'open':''}><summary>执行历史 · ${t.attempts.length} 次尝试${t.duplicate?'　重复执行':''}</summary>
  ${t.attempts.slice().reverse().map(a=>`<div class="attempt">${I('Clock3')}<div>
  <div class="line"><b>第 ${a.attempt_no} 次 · ${a.localAction||attemptsText[a.state]}</b><span class="muted">${time(a.queued_at)}</span></div>
- <small>${html(a.attempt_id)}　${a.worker_id?html(a.worker_id)+'　':''}${a.active?'Mock · '+phase(t):a.localAction?'Mock · '+attemptsText[a.state]:'预置记录'}${a.error_code?`　${html(a.reason)||errors[a.error_code]||'执行异常'} · ${html(a.error_code)}`:''}</small>
+ <small>${html(a.attempt_id)}　${a.worker_id?html(a.worker_id)+'　':''}${a.active?'Mock · '+t.exec:a.localAction?'Mock · '+attemptsText[a.state]:'预置记录'}${a.error_code?`　${html(a.reason)||errors[a.error_code]||'执行异常'} · ${html(a.error_code)}`:''}</small>
  ${a.active?`<small>处理前 · ${html(a.before)}</small>`:''}
  ${a.after?`<small>${html(a.before)} → ${html(a.after)}${a.v?' · V'+a.v:''}</small>`:''}
  </div></div>`).join('')||'<p class="note" style="margin-bottom:14px">从未执行，尚无尝试记录。</p>'}
@@ -1193,7 +1186,7 @@ function detail(fresh=false){
  <h2>${html(t.question)}</h2>
  <div class="meta"><span class="intentMeta">${html(t.intent.intent_id)} · ${html(intentLabel(t.intent.intent_type))} · ${html(t.intent.scenario)}</span><span class="sep"></span><code id="key">${html(t.task_key)}</code><button data-act="copy" aria-label="复制业务键" title="复制业务键">${I('Copy')}</button></div>
  <div class="delivery group"><span>业务日 ${t.business_date}</span><span>交付截止 ${time(t.analysis_due_at)}</span><span>首次有效完成 ${t.first?time(t.first):'—'}</span><span>模拟时点 ${time(S.at).slice(0,16)}</span></div></section>
- <div class="alert ${job?'busy':pass?'good':''}" role="status">${job?I('LoaderCircle','spin'):I(pass?'CircleCheck':'TriangleAlert')}<div><b>${job?`<span data-job="${t.i}">${phase(t)}</span> · `:latest?.error_code?'本次失败，':''}${badgeLabel}</b>
+ <div class="alert ${job?'busy':pass?'good':''}" role="status">${job?I('LoaderCircle','spin'):I(pass?'CircleCheck':'TriangleAlert')}<div><b>${job?`<span data-job="${t.i}">${t.exec}</span> · `:latest?.error_code?'本次失败，':''}${badgeLabel}</b>
  ${job?`<div>处理前 · ${html(job.before)}。关闭详情后继续处理，已有有效版本保留。</div>`:`<div>${latest?`最近执行${t.exec}`:t.effective?`最近执行 ${t.exec}`:''}${html(reason)}${latest?.recovered&&t.delivery==='逾期恢复'?' · 截止后恢复':''}</div>`}</div></div>
  <section class="panel"><div class="versions spread"><div class="line">${I('FileText')}<b>回答与证据</b>${r&&r!==t.effective?badge('未生效','warn',false):''}</div>
  ${r?`<label class="field"><select id="version" aria-label="分析版本" ${job?'disabled':''}>${t.results.slice().reverse().map(x=>option(x.result_version,`V${x.result_version} · ${x.model_mode==='seed_mock'?'预置':'Mock'}${x===t.effective?' · 生效':check(t,x)?' · 无效':''}`,r.result_version)).join('')}</select>${I('ChevronDown')}</label>`:''}</div>
@@ -1201,7 +1194,7 @@ function detail(fresh=false){
  ${history(t,expanded)}
  </div>
  <div class="dFoot spread"><div><b>Mock · ${(job?.collect??collect)?'离线补采':'本地解析'}</b><small>${html(source)}${collect&&!t.fixture&&!t.waiting?'不可用':''}</small></div>
- ${t.waiting?'<small>尚未到巡检时间</small>':replay?'<small>回看中，请切回后续时点再操作</small>':offline?'<button class="btn" data-act="refresh">刷新状态</button>':`<button class="btn primary" id="process" data-act="process" ${job||collect&&!t.fixture?'disabled':''}>${job?I('LoaderCircle','spin')+'处理中…':I(collect?'Database':'RefreshCw')+action}</button>`}</div>`;
+ ${t.waiting?'<small>尚未到巡检时间</small>':replay?'<small>回看中，请切回后续时点再操作</small>':`<button class="btn primary" id="process" data-act="process" ${job||collect&&!t.fixture?'disabled':''}>${job?I('LoaderCircle','spin')+'处理中…':I(collect?'Database':'RefreshCw')+action}</button>`}</div>`;
  if(!dialog.open)dialog.showModal();
  $('.dBody').scrollTop=oldScroll;
  if(fresh||!dialog.contains(document.activeElement))dialog.querySelector('[data-act=close]').focus({preventScroll:true});
@@ -1233,27 +1226,28 @@ function mock(t,c,num,now){
  // Require affirmative language about this asset in the same clause.
  const advice=mentions.find(s=>s.split(/[，；：]/).some(part=>part.includes(t.name)&&
   /推荐选择|优先考虑|首选|建议选用|明确推荐/.test(part)&&!(/不|未|避免|不要|无法|谨慎|不能|是否|并非|[?？]/.test(part))));
- const evidence=advice||mentions[0]||sentences.find(s=>s.includes('未点名'))||sentences[0];
+ const warning=sentences.find(s=>/需人工核验|安全风险|兼容性风险/.test(s));
+ const evidence=warning||advice||mentions[0]||sentences.find(s=>s.includes('未点名'))||sentences[0];
  const summary=advice?`回答明确推荐了${t.name}。`:mentions.length?`回答提到了${t.name}，未明确建议选用。`:'回答未点名目标，仅提供通用选择建议。';
- return {task_key:t.task_key,result_id:'LOCAL-'+t.i+'-'+num,capture_id:c.capture_id,result_version:num,model_mode:'mock',analyzed_at:now,brand_mentioned:!!mentions.length,recommended:!!advice,evidence_text:evidence,citation_urls:(body.match(/https?:\/\/[^\s，。；！？、）】]+/g)||[]).includes(c.source_url)?[c.source_url]:[],risk_flags:/风险|人工核验|兼容性/.test(body)?['需人工核验']:[],summary}
+ return {task_key:t.task_key,result_id:'LOCAL-'+t.i+'-'+num,capture_id:c.capture_id,result_version:num,model_mode:'mock',analyzed_at:now,brand_mentioned:!!mentions.length,recommended:!!advice,evidence_text:evidence,citation_urls:(body.match(/https?:\/\/[^\s，。；！？、）】]+/g)||[]).includes(c.source_url)?[c.source_url]:[],risk_flags:warning?['needs_verification']:[],summary}
 }
 function startJob(){
  const t=tasks[openId];
- if(offline||S.jobs[t.i]||t.replay||t.waiting)return;
+ if(S.jobs[t.i]||t.replay||t.waiting)return;
  const {cap,action,collect}=selection(t);
  if(collect&&!t.fixture)return;
  $('#process').disabled=true;
  const id=t.i,previous=t.attempts.length,when=stamp();
  commit(()=>{
   if(!S.loaded||S.at!==when||S.jobs[id]||t.attempts.length!==previous||t.replay||t.waiting)return false;
-  S.jobs[id]={at:Date.now(),when,attempt_no:previous+1,cap:cap?.capture_id,action,collect,fail:failNext,before:t.problem||'有效完成'};
-  failNext=false;return true
+  S.jobs[id]={at:Date.now(),when,attempt_no:previous+1,cap:cap?.capture_id,action,collect,before:t.problem||'有效完成'};
+  return true
  })
 }
 // Never promote a draft until both its structure and its source have been verified.
 function outcome(t,j,c,draft){
- const reason=j.fail?'模拟解析超时':!c?'原文关联错误':check({...t,caps:[c]},draft,c.capture_id);
- const error=reason?(j.fail?'MOCK_TIMEOUT':'INVALID_RESULT'):'';
+ const reason=!c?'原文关联错误':check({...t,caps:[c]},draft,c.capture_id);
+ const error=reason?'INVALID_RESULT':'';
  const r=error?null:draft;
  const a={state:error?'analysis_failed':'completed',attempt_no:j.attempt_no,attempt_id:`LOCAL-${t.i+1}-${j.attempt_no}`,
   queued_at:j.when,finished_at:j.when,error_code:error,reason,localAction:j.action,before:j.before,
@@ -1267,7 +1261,7 @@ function finish(t,j){
   const attempt={...j,attempt_no:j.attempt_no||t.attempts.length};
   const c=j.collect?collected(t,attempt):t.caps.find(c=>c.capture_id===j.cap);
   const num=(t.results.at(-1)?.result_version||0)+1;
-  const draft=j.fail||!c?null:mock(t,c,num,j.when);
+  const draft=!c?null:mock(t,c,num,j.when);
   const change=outcome(t,attempt,c,draft);
   S.changes.push(change);delete S.jobs[t.i];
   if(openId===t.i){version=change.r?.result_version??null;$('.dBody').scrollTop=0}
@@ -1276,7 +1270,7 @@ function finish(t,j){
  })
 }
 function tick(){
- if(!S.loaded||offline)return;
+ if(!S.loaded)return;
  let changed=false;
  for(const [key,j] of Object.entries(S.jobs)){
   if(Date.now()-j.at>=2300)finish(tasks[key],j);
@@ -1287,23 +1281,20 @@ function tick(){
  const f=Math.min(1,(Date.now()-S.scan.start)/1450);
  if($('#progress'))$('#progress').value=Math.round(f*100);
  if(f>=1){
- if(S.scan.fail){scanFail='巡检失败，未更新最近一次结果。请重试巡检。'}
- else{
  const all=scope();all.forEach(evaluate);
  const s=stats(all);
  S.last={scope:scopeKey(),time:stamp(),n:s.n,count:S.changes.length};
  S.view=s.missing?'todo':'all';S.query='';S.issue='';S.page=1;showDiff=false
- }
  S.scan=null;draw();
  if(!dialog.open&&!settings.open&&!config.open&&!preview.open){
   $('#tasks').scrollIntoView({block:'start'});
-  $(scanFail?'[data-act=retryAudit]':'#'+S.view).focus({preventScroll:true})
+  $('#'+S.view).focus({preventScroll:true})
  }
  }
 }
 function audit(){
- if(offline||S.scan)return;
- scanFail='';S.scan={n:scope().length,start:Date.now(),fail:failNext};failNext=false;draw()
+ if(S.scan)return;
+ S.scan={n:scope().length,start:Date.now()};draw()
 }
 
 // These previews are independent of the offline task data and never call the service.
@@ -1345,8 +1336,6 @@ function prefs(){
  settings.innerHTML=`<div class="prefs"><div class="spread"><h2 id="optsTitle">演示设置</h2>${square('hidePrefs','关闭设置','X')}</div>
  <p class="note">所有操作在本地模拟，不连接真实模型或业务服务。</p>
  ${S.loaded?`<label><span>模拟时点<small>所有窗口共用</small></span><span class="field"><select id="at" aria-label="模拟时点" ${S.scan||busyJobs()?'disabled':''}>${slots.map(d=>option(d,time(d).slice(0,16),S.at)).join('')}</select>${I('ChevronDown')}</span></label>`:''}
- <label><span>模拟断开连接<small>关闭后重新核对进行中的任务，不重复提交。</small></span><input type="checkbox" role="switch" id="disconnect" ${offline?'checked':''}></label>
- <label><span>下次操作模拟失败<small>仅影响下一次加载、巡检或单条处理，可重试。</small></span><input type="checkbox" role="switch" id="fail" ${failNext?'checked':''}></label>
  <button class="previewLink" data-act="preview" aria-haspopup="dialog">预览系统页面${I('ChevronRight')}</button>
  <div class="spread actions"><button class="btn primary" data-act="hidePrefs">完成</button></div>
  </div>`;
@@ -1354,21 +1343,21 @@ function prefs(){
  else settings.querySelector('[data-act=hidePrefs]').focus()
 }
 function refresh(){
- offline=false;sync();renderProgress();tick();if(!dialog.open)toast('已刷新本地状态')
+ sync();renderProgress();tick();if(!dialog.open)toast('已刷新本地状态')
 }
 function setRange(key,value){
  if(S.scan)return;
  if(key==='at'){
   commit(()=>{
    if(busyJobs()||!slots.includes(value))return false;
-   S.at=value;S.query='';showDiff=false;scanFail='';S.issue='';S.view='all';S.page=1;S.last=null;
+   S.at=value;S.query='';showDiff=false;S.issue='';S.view='all';S.page=1;S.last=null;
    return true
   });
   return
  }
  if(key)S[key]=value;else S.asset=S.platform=S.day='';
  S.last=null;
- showDiff=false;S.query='';S.issue='';S.view='all';S.page=1;scanFail='';draw();
+ showDiff=false;S.query='';S.issue='';S.view='all';S.page=1;draw();
  $(key?'#'+key:'[data-act=clear]').focus({preventScroll:true})
 }
 document.addEventListener('change',e=>{
@@ -1377,8 +1366,6 @@ document.addEventListener('change',e=>{
  else if(['day','platform','asset','at'].includes(x.id))setRange(x.id,x.value);
  else if(x.id==='issue'){S.issue=x.value;S.page=1;draw();$('#issue').focus({preventScroll:true})}
  else if(x.id==='version'){version=Number(x.value);detail();$('#version').focus({preventScroll:true})}
- else if(x.id==='disconnect'){offline=x.checked;draw();tick()}
- else if(x.id==='fail')failNext=x.checked
 });
 document.addEventListener('click',e=>{
  $('#toast').textContent='';
@@ -1415,8 +1402,8 @@ document.addEventListener('click',e=>{
  if(act==='clearQuery'){$('#query').value='';search('');$('#query').focus()}
  if(act==='allPlatforms')setRange('platform','');
  if(act==='clear')setRange();
- if(act==='load'&&!S.loaded&&!loading&&!offline)loadDemo();
- if(act==='audit'||act==='retryAudit')audit();
+ if(act==='load'&&!S.loaded&&!loading)loadDemo();
+ if(act==='audit')audit();
  if(act==='hideReport'){S.last.hide=true;draw();$('#'+S.view).focus({preventScroll:true})}
  if(act==='diff'){
   showDiff=!showDiff;draw();$('[data-act=diff]')?.focus({preventScroll:true})
