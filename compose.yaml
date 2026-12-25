@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    environment:
+      POSTGRES_USER: monitor
+      POSTGRES_DB: monitor
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - monitor-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${PG_PORT-55432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "monitor", "-d", "monitor"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  business:
+    build: services/business-service
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/monitor
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      BIND_ADDRESS: 0.0.0.0
+    ports:
+      - "127.0.0.1:${API_PORT-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: apps/web
+    environment:
+      BUSINESS_URL: http://business:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT-3000}:3000"
+    depends_on:
+      business:
+        condition: service_healthy
+volumes:
+  monitor-data:

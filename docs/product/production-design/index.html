@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI 监测工作台 · 生产设计稿</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="workbench.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header id="tools">
+    <strong>AI 监测工作台 <span>生产设计稿</span></strong>
+    <nav aria-label="画板">
+      <button id="prev" aria-label="上一张"></button>
+      <select id="pages" aria-label="选择画板"></select>
+      <button id="next" aria-label="下一张"></button>
+    </nav>
+    <div class="viewOpts">
+      <span>1440 px</span>
+      <button id="fit" aria-pressed="true">适应宽度</button>
+      <button id="annotate" aria-pressed="true">标注</button>
+    </div>
+  </header>
+  <main id="studio">
+    <section id="stage" aria-label="静态设计画板">
+      <div id="sheet"><div id="board" class="board"></div></div>
+    </section>
+    <aside id="notes" aria-label="开发标注"></aside>
+  </main>
+  <script src="icons.js"></script>
+  <script src="samples.js"></script>
+  <script src="frames.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

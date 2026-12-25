@@ -1,0 +1,37 @@
+{
+  "fictional_only": true,
+  "generated_for": "AI full-stack recruitment coding assessment",
+  "platforms": [
+    "ChatGPT",
+    "Gemini",
+    "Perplexity"
+  ],
+  "dates": [
+    "2026-10-10",
+    "2026-10-11",
+    "2026-10-12",
+    "2026-10-13"
+  ],
+  "asset_count": 12,
+  "brand_count": 3,
+  "intent_count": 12,
+  "expected_tasks": 144,
+  "task_attempt_rows": 140,
+  "capture_rows": 123,
+  "analysis_result_rows": 106,
+  "metric_snapshot_rows": 36,
+  "recovery_rows": 43,
+  "important_note": "模拟数据，不代表各AI平台真实输出，不代表现实品牌及其产品参数。",
+  "anomaly_types": [
+    "missing_task",
+    "collection_failed",
+    "analysis_failed",
+    "running_stale",
+    "queued_stale",
+    "completed_without_result",
+    "invalid_evidence",
+    "unsupported_citation",
+    "duplicate_attempt",
+    "aggregate_inconsistency"
+  ]
+}

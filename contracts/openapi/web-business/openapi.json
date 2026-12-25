@@ -1,0 +1,121 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Monitor service",
+    "version": "3.0.0"
+  },
+  "paths": {
+    "/api/v1/status": {
+      "$ref": "./domains/status.json#/readStatus"
+    },
+    "/api/v1/workbench": {
+      "$ref": "./domains/snapshot.json#/workbenchSnapshot"
+    },
+    "/api/v1/workbench/detail": {
+      "$ref": "./domains/detail.json#/workbenchDetail"
+    },
+    "/api/v1/workbench/commands": {
+      "$ref": "./domains/commands.json#/workbenchReceipt"
+    },
+    "/api/v1/workbench/operations": {
+      "$ref": "./domains/commands.json#/workbenchOperation"
+    },
+    "/api/v1/workbench/imports/preview": {
+      "$ref": "./domains/commands.json#/importPreview"
+    },
+    "/api/v1/workbench/imports/confirm": {
+      "$ref": "./domains/commands.json#/importConfirm"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Status": {
+        "$ref": "./domains/status.json#/Status"
+      },
+      "Problem": {
+        "$ref": "./domains/status.json#/Problem"
+      },
+      "Source": {
+        "$ref": "./domains/snapshot.json#/Source"
+      },
+      "Asset": {
+        "$ref": "./domains/snapshot.json#/Asset"
+      },
+      "Intent": {
+        "$ref": "./domains/snapshot.json#/Intent"
+      },
+      "TaskRow": {
+        "$ref": "./domains/shared.json#/TaskRow"
+      },
+      "Attempt": {
+        "$ref": "./domains/detail.json#/Attempt"
+      },
+      "Capture": {
+        "$ref": "./domains/detail.json#/Capture"
+      },
+      "Result": {
+        "$ref": "./domains/detail.json#/Result"
+      },
+      "Checked": {
+        "$ref": "./domains/detail.json#/Checked"
+      },
+      "Detail": {
+        "$ref": "./domains/detail.json#/Detail"
+      },
+      "Difference": {
+        "$ref": "./domains/snapshot.json#/Difference"
+      },
+      "ScanIssue": {
+        "$ref": "./domains/snapshot.json#/ScanIssue"
+      },
+      "Scan": {
+        "$ref": "./domains/snapshot.json#/Scan"
+      },
+      "Snapshot": {
+        "$ref": "./domains/snapshot.json#/Snapshot"
+      },
+      "Command": {
+        "$ref": "./domains/commands.json#/Command"
+      },
+      "Receipt": {
+        "$ref": "./domains/commands.json#/Receipt"
+      },
+      "WorkbenchError": {
+        "$ref": "./domains/shared.json#/WorkbenchError"
+      },
+      "SnapshotResponse": {
+        "$ref": "./domains/snapshot.json#/SnapshotResponse"
+      },
+      "DetailResponse": {
+        "$ref": "./domains/detail.json#/DetailResponse"
+      },
+      "ReceiptResponse": {
+        "$ref": "./domains/commands.json#/ReceiptResponse"
+      },
+      "ImportFile": {
+        "$ref": "./domains/commands.json#/ImportFile"
+      },
+      "ImportConfirmation": {
+        "$ref": "./domains/commands.json#/ImportConfirmation"
+      },
+      "ImportSkip": {
+        "$ref": "./domains/commands.json#/ImportSkip"
+      },
+      "ImportCount": {
+        "$ref": "./domains/commands.json#/ImportCount"
+      },
+      "ImportPreview": {
+        "$ref": "./domains/commands.json#/ImportPreview"
+      },
+      "ImportPreviewResponse": {
+        "$ref": "./domains/commands.json#/ImportPreviewResponse"
+      },
+      "LiveOption": {
+        "$ref": "./domains/detail.json#/LiveOption"
+      },
+      "Invocation": {
+        "$ref": "./domains/detail.json#/Invocation"
+      }
+    }
+  }
+}

@@ -1,0 +1,240 @@
+@import "./overlays.css";
+
+/* 页面标题与图标 */
+.board {
+  container-type: inline-size;
+  background: var(--canvas);
+}
+.board :is(h1, h2, h3, h4, p) {
+  margin: 0;
+}
+.board :is(h1, h2, h3, h4, strong, b) {
+  font-weight: 600;
+  color: var(--ink);
+}
+.board h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+.board h2 {
+  font-size: 17px;
+  line-height: 26px;
+}
+.board h3 {
+  font-size: 15px;
+  line-height: 24px;
+}
+.board small,
+.board em {
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+}
+.board em {
+  font-style: normal;
+}
+.board code {
+  font: 13px / 1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  white-space: nowrap;
+  gap: 11px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.brand svg {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+/* 按钮与输入控件 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.board .btn .semi-button-content,
+.board .link .semi-button-content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.board button.link {
+  padding: 0;
+  height: auto;
+  white-space: normal;
+  text-align: inherit;
+}
+.board button.iconButton {
+  width: var(--control);
+  padding: 0;
+}
+a.btn,
+a.link,
+span.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--primary);
+  font-weight: 600;
+}
+a.btn {
+  padding-inline: var(--space-3);
+  min-height: var(--control);
+  border-radius: var(--radius-sm);
+}
+a.btn.primary {
+  background: var(--primary);
+  color: var(--surface);
+}
+.board .semi-select {
+  min-width: 116px;
+  max-width: 100%;
+}
+.board .green {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.board .blue {
+  color: var(--hover);
+  background: var(--selection);
+}
+.board .red {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.board .yellow {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+/* 空状态与操作反馈 */
+.board .dataPlaceholder {
+  min-height: 136px;
+  justify-content: center;
+  padding: var(--space-4);
+  color: var(--muted);
+}
+.dataPlaceholder .semi-empty-content {
+  margin-top: var(--space-2);
+}
+.dataPlaceholder .semi-empty-description {
+  color: var(--muted);
+}
+.empty {
+  text-align: center;
+  padding: 64px var(--space-4);
+}
+.empty .semi-empty-content {
+  width: 100%;
+  margin-top: 0;
+}
+.callout {
+  overflow-wrap: anywhere;
+}
+.callout:not(.semi-banner) {
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-sm);
+}
+.board .invalidText {
+  color: var(--danger);
+}
+
+/* 搜索输入 */
+.search {
+  display: block;
+  min-width: min(218px, 100%);
+}
+.board .search input:focus-visible {
+  outline: 0;
+}
+
+/* 表头 */
+.colhead {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* 系统状态 */
+.systemBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  justify-content: space-between;
+  padding: 0 var(--space-6);
+  background: var(--rail);
+  color: var(--ink);
+}
+.systemBar .brand {
+  min-height: 68px;
+}
+.board > .before {
+  padding-bottom: 100px;
+  min-height: 100vh;
+}
+.systemPanel {
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--panel-shadow);
+  margin: 100px auto 0;
+  width: min(520px, 94%);
+  padding: var(--space-8);
+}
+.systemPanel > p {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+.systemPanel .actions {
+  margin-top: 28px;
+}
+
+/* 控件状态与键盘焦点 */
+.board .link b {
+  color: var(--primary);
+  font-weight: 500;
+}
+.board button:enabled,
+.board select:enabled {
+  cursor: pointer;
+}
+.board button:disabled,
+.board select:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.board :is(button, select, input, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.board a.btn.primary:hover {
+  background: var(--hover);
+}
+.board .link:hover {
+  text-decoration: underline;
+}
+.board .semi-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.callout .semi-space > .semi-icon {
+  margin-top: 3px;
+  flex: none;
+}
+
+.workspaceSkeleton {
+  width: min(80%, 420px);
+  margin: var(--space-5) auto;
+}
+.readUnavailable {
+  display: block;
+  color: var(--muted);
+  text-align: center;
+  margin: var(--space-5) auto;
+}

@@ -1,0 +1,458 @@
+{
+  "workbenchDetail": {
+    "get": {
+      "operationId": "workbenchDetail",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "DetailResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/DetailResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Attempt": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "attempt_id",
+      "task_key",
+      "state",
+      "queued_at",
+      "error_code",
+      "action",
+      "before_state",
+      "after_state",
+      "capture_id",
+      "finished_at",
+      "result_version",
+      "attempt_no"
+    ],
+    "properties": {
+      "attempt_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      },
+      "queued_at": {
+        "type": "string"
+      },
+      "error_code": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "before_state": {
+        "type": "string"
+      },
+      "after_state": {
+        "type": "string"
+      },
+      "capture_id": {
+        "type": "string"
+      },
+      "finished_at": {
+        "type": "string",
+        "nullable": true
+      },
+      "result_version": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      },
+      "attempt_no": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "Capture": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "capture_id",
+      "task_key",
+      "asset_id",
+      "platform",
+      "business_date",
+      "intent_id",
+      "question",
+      "raw_answer",
+      "source_url",
+      "captured_at",
+      "http_status",
+      "payload_valid"
+    ],
+    "properties": {
+      "capture_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "asset_id": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "business_date": {
+        "type": "string"
+      },
+      "intent_id": {
+        "type": "string"
+      },
+      "question": {
+        "type": "string"
+      },
+      "raw_answer": {
+        "type": "string"
+      },
+      "source_url": {
+        "type": "string"
+      },
+      "captured_at": {
+        "type": "string"
+      },
+      "http_status": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      },
+      "payload_valid": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Result": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "result_id",
+      "task_key",
+      "capture_id",
+      "model_mode",
+      "evidence_text",
+      "summary",
+      "analyzed_at",
+      "brand_mentioned",
+      "recommended",
+      "citation_urls",
+      "risk_flags",
+      "result_version"
+    ],
+    "properties": {
+      "result_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "capture_id": {
+        "type": "string"
+      },
+      "model_mode": {
+        "type": "string",
+        "enum": [
+          "seed_mock",
+          "mock",
+          "live"
+        ]
+      },
+      "evidence_text": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "analyzed_at": {
+        "type": "string"
+      },
+      "brand_mentioned": {
+        "type": "boolean"
+      },
+      "recommended": {
+        "type": "boolean"
+      },
+      "citation_urls": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "risk_flags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "result_version": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "Checked": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "value",
+      "problem"
+    ],
+    "properties": {
+      "value": {
+        "$ref": "#/Result"
+      },
+      "problem": {
+        "type": "string"
+      }
+    }
+  },
+  "Detail": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "row",
+      "attempts",
+      "captures",
+      "versions",
+      "liveOptions",
+      "invocations"
+    ],
+    "properties": {
+      "row": {
+        "$ref": "./shared.json#/TaskRow"
+      },
+      "attempts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Attempt"
+        }
+      },
+      "captures": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Capture"
+        }
+      },
+      "versions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Checked"
+        }
+      },
+      "liveOptions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/LiveOption"
+        },
+        "description": "One entry per visible capture."
+      },
+      "invocations": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Invocation"
+        },
+        "description": "At most one entry per visible workbench attempt, including failed attempts without a version."
+      }
+    }
+  },
+  "DetailResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/Detail"
+      }
+    }
+  },
+  "LiveOption": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "captureId",
+      "allowed",
+      "reason"
+    ],
+    "properties": {
+      "captureId": {
+        "type": "string"
+      },
+      "allowed": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Empty when allowed, otherwise the user-facing reason."
+      }
+    }
+  },
+  "Invocation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "attemptId",
+      "mode",
+      "model",
+      "durationMs"
+    ],
+    "properties": {
+      "attemptId": {
+        "type": "string"
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "mock",
+          "live"
+        ]
+      },
+      "model": {
+        "type": "string",
+        "nullable": true
+      },
+      "durationMs": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      }
+    }
+  }
+}

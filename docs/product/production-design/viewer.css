@@ -1,0 +1,42 @@
+body { margin:0;font:14px/1.5 var(--font);background:#e4e8ef;color:var(--ink) }
+#tools { position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--stroke);display:flex;gap:12px;justify-content:space-between;align-items:center;min-height:60px;padding:10px 18px;flex-wrap:wrap }
+#tools strong { font-size:16px;font-weight:600 }
+#tools strong span { color:var(--muted);margin-left:8px;font-size:13px;font-weight:400 }
+#tools nav,.viewOpts { display:flex;align-items:center;gap:6px }
+#tools :is(button,select) { cursor:pointer;font:inherit;background:white;color:var(--ink);border:1px solid var(--stroke);min-height:34px;padding:5px 10px;border-radius:6px }
+#tools select { max-width:100% }
+#tools button[aria-pressed="true"] { background:var(--selection);border-color:transparent;color:var(--hover) }
+#tools button:hover:enabled { background:var(--subtle);border-color:var(--primary) }
+#tools button:disabled { opacity:.45;cursor:default }
+#tools :focus-visible { outline:2px solid var(--focus);outline-offset:2px }
+#pages { width:248px }
+#studio { display:flex;align-items:stretch }
+#stage { overflow:auto;flex:1;min-width:0;padding:16px }
+#notes { width:258px;background:white;border-left:1px solid var(--stroke);padding:24px 20px;min-height:calc(100vh - 60px) }
+#notes h2 { margin:8px 0 4px;font-size:20px }
+#notes h3 { margin:24px 0 6px;font-size:14px }
+#notes p { font-size:14px;color:var(--text);line-height:1.75;margin:0 }
+#notes .ref { color:var(--primary);font-size:13px }
+#notes .counter,#notes .hint { color:var(--muted);font-size:13px }
+#notes .hint { border-top:1px solid var(--rule);margin-top:28px;padding-top:16px;line-height:1.8 }
+#sheet { margin:0 auto;box-shadow:0 2px 12px #00000010;overflow:clip }
+#board { transform-origin:top left }
+@media(max-width:1100px) {
+  #studio { display:block }
+  #notes { width:100%;min-height:0 }
+  #tools strong { display:none }
+}
+@media(max-width:650px) {
+  #tools { gap:6px;padding:8px;justify-content:center }
+  #tools nav { width:100%;justify-content:center }
+  #pages { flex:1;min-width:0 }
+  #tools :is(button,select) { min-height:42px }
+}
+.art #tools,.art #notes { display:none }
+.art #stage { padding:0;overflow:visible }
+.art #sheet { margin:0;box-shadow:none }
+
+.related { display:grid;gap:6px }
+.related .frameLink { display:flex;align-items:center;justify-content:space-between;min-height:30px;color:var(--primary) }
+.related .frameLink:hover { text-decoration:underline }
+.related .ico { width:14px }

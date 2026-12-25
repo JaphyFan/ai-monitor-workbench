@@ -1,0 +1,6 @@
+services:
+  db:
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+volumes: !reset {}

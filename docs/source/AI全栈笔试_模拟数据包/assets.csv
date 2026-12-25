@@ -1,0 +1,13 @@
+﻿asset_id,asset_type,asset_name,brand_id,brand_name,industry,official_domain,reference_claim,active,tenant_id
+B001,brand,曜星影像,B001,曜星影像,智能安防设备,https://aurecam.example,主营方向：户外安防设备；需要结合具体产品与应用场景判断,True,TEN-001
+P001,product,曜星 C5 户外摄像机,B001,曜星影像,智能安防设备,https://aurecam.example,支持户外安装；示例防护等级 IP66，需核对实际供电和环境温度,True,TEN-001
+P002,product,曜星 I2 室内摄像机,B001,曜星影像,智能安防设备,https://aurecam.example,提供移动侦测与本地隐私遮挡模式，具体设置以设备指南为准,True,TEN-001
+P003,product,曜星 N4 网络录像机,B001,曜星影像,智能安防设备,https://aurecam.example,支持多路视频接入与事件检索，容量取决于硬盘配置,True,TEN-001
+B002,brand,伏能电池,B002,伏能电池,消费电池与电源,https://voltica.example,主营方向：便携设备供电；需要结合具体产品与应用场景判断,True,TEN-002
+P004,product,伏能锂铁 AA 电池,B002,伏能电池,消费电池与电源,https://voltica.example,一次锂铁 AA 电池适用于部分低温设备，必须确认设备规格与兼容性,True,TEN-002
+P005,product,伏能长效碱性 AA 电池,B002,伏能电池,消费电池与电源,https://voltica.example,适合普通室内低至中等耗电设备，持续高负载场景需核对续航,True,TEN-002
+P006,product,伏能充电镍氢 AA 电池,B002,伏能电池,消费电池与电源,https://voltica.example,可重复充电使用，但电压要求与充电器兼容性需验证,True,TEN-002
+B003,brand,宠行科技,B003,宠行科技,宠物出行用品,https://pawtrail.example,主营方向：宠物出行及采购；需要结合具体产品与应用场景判断,True,TEN-003
+P007,product,宠行伸缩牵引绳 R5,B003,宠行科技,宠物出行用品,https://pawtrail.example,有锁止结构及不同绳长选项，需根据犬只体重选择规格,True,TEN-003
+P008,product,宠行透气胸背 H2,B003,宠行科技,宠物出行用品,https://pawtrail.example,采用透气网布设计，选码应结合胸围与颈围而非仅看体重,True,TEN-003
+P009,product,宠行旅行饮水杯 W3,B003,宠行科技,宠物出行用品,https://pawtrail.example,一体式饮水槽与防漏结构，容量和食品接触材料需以说明书为准,True,TEN-003

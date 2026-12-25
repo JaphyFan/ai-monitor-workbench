@@ -1,0 +1,74 @@
+.questionTable > .questionEmpty {
+  display: grid;
+  place-items: center;
+  min-height: 132px;
+  padding: var(--space-5) var(--space-4);
+}
+.questionTable.compact > .questionEmpty {
+  min-height: 228px;
+}
+.questionDrawer .panelHead {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.questionRanking,
+.metricScope {
+  display: block;
+  margin-bottom: var(--space-3);
+  color: var(--muted);
+}
+.questionRanking {
+  margin-top: var(--space-2);
+}
+.metricDrawer .domainHeading,
+.metricDrawer .answerHeadingRow {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding-block: var(--space-2);
+  background: var(--subtle);
+}
+.metricDrawer .domainHeading {
+  grid-template-columns: 1fr 72px 50px;
+  gap: 10px;
+  text-align: right;
+}
+.domainHeading > :first-child {
+  text-align: left;
+}
+.domainEmpty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  color: var(--muted);
+}
+.metricDrawer .answerHeadingRow {
+  margin-top: var(--space-3);
+}
+.metricDrawer .riskRow,
+.metricDrawer .answerHeadingRow {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 88px;
+}
+.metricDrawer .answerHeadingRow > :last-child {
+  text-align: center;
+}
+@media (max-width: 620px) {
+  .metricDrawer .riskRow,
+  .metricDrawer .answerHeadingRow {
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 6px;
+  }
+  .metricDrawer .answerHeadingRow > :first-child,
+  .metricDrawer .riskRow > div {
+    grid-column: 1 / -1;
+  }
+  .metricDrawer .domainLine,
+  .metricDrawer .domainHeading {
+    grid-template-columns: minmax(0, 1fr) 66px 48px;
+  }
+  .metricDrawer .domainShare {
+    display: none;
+  }
+}

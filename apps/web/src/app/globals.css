@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@import "../shared/ui/controls.css";
+
+body {
+  --font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --canvas: var(--semi-color-bg-0);
+  --surface: var(--semi-color-bg-1);
+  --subtle: var(--semi-color-fill-0);
+  --ink: var(--semi-color-text-0);
+  --text: var(--semi-color-text-1);
+  --muted: rgba(var(--semi-grey-9), 0.7);
+  --rule: var(--semi-color-border);
+  --stroke: var(--semi-color-fill-2);
+  --rail: rgb(var(--semi-grey-0));
+  --rail-ink: var(--semi-color-text-1);
+  --primary: var(--semi-color-primary);
+  --hover: var(--semi-color-primary-hover);
+  --press: var(--semi-color-primary-active);
+  --selection: var(--semi-color-primary-light-default);
+  --focus: var(--primary);
+  --plot: var(--primary);
+  --ok: #087456;
+  --ok-bg: var(--semi-color-success-light-default);
+  --warning: #925000;
+  --warning-bg: var(--semi-color-warning-light-default);
+  --amber: #efa72f;
+  --danger: #b82d41;
+  --danger-bg: var(--semi-color-danger-light-default);
+  --coral: #dc5368;
+  --track: var(--semi-color-fill-1);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: var(--semi-border-radius-small);
+  --radius-md: var(--semi-border-radius-medium);
+  --radius-lg: var(--semi-border-radius-large);
+  --control: 32px;
+  --row: 68px;
+  --shadow: var(--semi-shadow-elevated);
+  --scrim: var(--semi-color-overlay-bg);
+  --icon-size: 1.25rem;
+  --icon-color: currentColor;
+  --icon-stroke: 1.8;
+  --rail-hover: var(--semi-color-fill-1);
+  --plot-secondary: #087f74;
+  --panel-shadow: 0 2px 5px rgb(15 23 42 / 3%);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font: 14px / 1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}

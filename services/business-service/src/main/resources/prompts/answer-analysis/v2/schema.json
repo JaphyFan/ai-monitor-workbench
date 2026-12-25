@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "简洁、客观的中文分析摘要，说明目标提及情况、推荐情况及必要依据。"
+    },
+    "brand_mentioned": {
+      "type": "boolean",
+      "description": "有效回答正文是否明确提及指定监测目标。"
+    },
+    "recommended": {
+      "type": "boolean",
+      "description": "回答作者是否明确建议选择、购买、采用或使用该目标。"
+    },
+    "evidence_text": {
+      "type": "string",
+      "description": "支持分析结论的连续原文。仅在无法形成有效分析草稿时允许为空字符串。"
+    },
+    "citation_urls": {
+      "type": "array",
+      "description": "回答实际引用且与本次来源地址完全一致的链接，没有引用时为空数组。",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risk_flags": {
+      "type": "array",
+      "description": "回答正文明确表达的风险标记，没有风险时为空数组。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "needs_verification"
+        ]
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "brand_mentioned",
+    "recommended",
+    "evidence_text",
+    "citation_urls",
+    "risk_flags"
+  ]
+}

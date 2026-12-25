@@ -1,0 +1,821 @@
+{
+  "workbenchReceipt": {
+    "post": {
+      "operationId": "workbenchReceipt",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "ReceiptResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/ReceiptResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "LIVE_NOT_ALLOWED if Live authorization is denied, LOCAL_ONLY for non-local callers.",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      },
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/Command"
+            }
+          }
+        }
+      },
+      "description": "普通命令，不接受 import。导入由 imports/confirm 提交。"
+    }
+  },
+  "workbenchOperation": {
+    "get": {
+      "operationId": "workbenchOperation",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "ReceiptResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/ReceiptResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Command": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "action",
+      "analysisMode",
+      "task",
+      "capture",
+      "at",
+      "asset",
+      "platform",
+      "from",
+      "to",
+      "revision",
+      "fail"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "check",
+          "import",
+          "inspect",
+          "parse",
+          "collect",
+          "retry",
+          "time"
+        ]
+      },
+      "task": {
+        "type": "string"
+      },
+      "capture": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "asset": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "fail": {
+        "type": "boolean"
+      },
+      "analysisMode": {
+        "type": "string",
+        "enum": [
+          "none",
+          "mock",
+          "live"
+        ],
+        "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none. Live cannot simulate failure."
+      }
+    }
+  },
+  "Receipt": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "success",
+      "message",
+      "scanId"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "message": {
+        "type": "string"
+      },
+      "scanId": {
+        "description": "有巡检结果时返回巡检标识。当前范围没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
+        "type": "string"
+      }
+    }
+  },
+  "ReceiptResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/Receipt"
+      }
+    }
+  },
+  "ImportFile": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file",
+      "demo"
+    ],
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "demo": {
+        "type": "boolean"
+      }
+    }
+  },
+  "ImportConfirmation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file",
+      "demo",
+      "digest",
+      "command"
+    ],
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "demo": {
+        "type": "boolean"
+      },
+      "digest": {
+        "type": "string"
+      },
+      "command": {
+        "$ref": "#/Command"
+      }
+    }
+  },
+  "ImportSkip": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "section",
+      "key",
+      "reason"
+    ],
+    "properties": {
+      "section": {
+        "type": "string"
+      },
+      "key": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  },
+  "ImportCount": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "section",
+      "total",
+      "added"
+    ],
+    "properties": {
+      "section": {
+        "type": "string"
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "added": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "ImportPreview": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "revision",
+      "digest",
+      "error",
+      "planned",
+      "from",
+      "to",
+      "added",
+      "skipped",
+      "counts"
+    ],
+    "properties": {
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "digest": {
+        "type": "string"
+      },
+      "error": {
+        "type": "string"
+      },
+      "planned": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "added": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "skipped": {
+        "type": "array",
+        "items": {
+          "$ref": "#/ImportSkip"
+        }
+      },
+      "counts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/ImportCount"
+        }
+      }
+    }
+  },
+  "ImportPreviewResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/ImportPreview"
+      }
+    }
+  },
+  "importPreview": {
+    "post": {
+      "operationId": "importPreview",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "ImportPreviewResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/ImportPreviewResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      },
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/ImportFile"
+            }
+          }
+        }
+      },
+      "description": "本机离线 JSON，file 最多 1 MiB UTF-8，demo=true 时 file 必须为空。只读校验，error 非空不可提交。"
+    }
+  },
+  "importConfirm": {
+    "post": {
+      "operationId": "importConfirm",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "ReceiptResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/ReceiptResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      },
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/ImportConfirmation"
+            }
+          }
+        }
+      },
+      "description": "本机离线 JSON，file 最多 1 MiB UTF-8，demo=true 时 file 必须为空。仅允许 import，必须携带同一文件预览的 digest 和 revision。"
+    }
+  }
+}

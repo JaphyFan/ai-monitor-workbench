@@ -1,0 +1,549 @@
+{
+  "workbenchSnapshot": {
+    "get": {
+      "operationId": "workbenchSnapshot",
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Local-Client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "workbench"
+            ]
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Request-ID",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "asset",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "platform",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "含当日的业务日期边界 YYYY-MM-DD，缺省使用数据包对应边界"
+        },
+        {
+          "in": "query",
+          "name": "to",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "含当日的业务日期边界 YYYY-MM-DD，缺省使用数据包对应边界"
+        },
+        {
+          "in": "query",
+          "name": "scanId",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "SnapshotResponse",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/SnapshotResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "WorkbenchError",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./shared.json#/WorkbenchError"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Source": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "connector_id",
+      "platform",
+      "collection_mode",
+      "endpoint",
+      "rate_limit_per_minute",
+      "enabled"
+    ],
+    "properties": {
+      "connector_id": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "collection_mode": {
+        "type": "string"
+      },
+      "endpoint": {
+        "type": "string"
+      },
+      "rate_limit_per_minute": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Asset": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "asset_id",
+      "asset_name",
+      "brand_id",
+      "brand_name",
+      "official_domain",
+      "tenant_id",
+      "active"
+    ],
+    "properties": {
+      "asset_id": {
+        "type": "string"
+      },
+      "asset_name": {
+        "type": "string"
+      },
+      "brand_id": {
+        "type": "string"
+      },
+      "brand_name": {
+        "type": "string"
+      },
+      "official_domain": {
+        "type": "string"
+      },
+      "tenant_id": {
+        "type": "string"
+      },
+      "active": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Intent": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "intent_id",
+      "asset_id",
+      "question",
+      "intent_type",
+      "scenario"
+    ],
+    "properties": {
+      "intent_id": {
+        "type": "string"
+      },
+      "asset_id": {
+        "type": "string"
+      },
+      "question": {
+        "type": "string"
+      },
+      "intent_type": {
+        "type": "string"
+      },
+      "scenario": {
+        "type": "string"
+      }
+    }
+  },
+  "Difference": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "brand",
+      "platform",
+      "day",
+      "at",
+      "expected",
+      "actualExpected",
+      "reported",
+      "actual",
+      "reportedRate",
+      "actualRate"
+    ],
+    "properties": {
+      "brand": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "day": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "expected": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "actualExpected": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reported": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "actual": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reportedRate": {
+        "type": "number",
+        "nullable": true
+      },
+      "actualRate": {
+        "type": "number",
+        "nullable": true
+      }
+    }
+  },
+  "ScanIssue": {
+    "description": "巡检时有待恢复问题或历史告警的任务。每项任务只出现一次，保留当时的尝试和分析记录标识。",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "problem",
+      "warnings",
+      "attemptIds",
+      "resultIds"
+    ],
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "problem": {
+        "description": "巡检时待恢复的主要原因。仅有历史告警时为空字符串。",
+        "type": "string"
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "attemptIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "resultIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "Scan": {
+    "description": "原巡检的固定结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "scope",
+      "time",
+      "total",
+      "missing",
+      "duplicates",
+      "evidence",
+      "citations",
+      "checked",
+      "differences",
+      "issues"
+    ],
+    "properties": {
+      "scope": {
+        "type": "string"
+      },
+      "time": {
+        "type": "string"
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "missing": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "duplicates": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "evidence": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "citations": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "checked": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "differences": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Difference"
+        }
+      },
+      "issues": {
+        "description": "原巡检问题和告警明细。空数组表示未发现问题或告警，null 表示旧巡检仅保存了摘要。",
+        "type": "array",
+        "nullable": true,
+        "items": {
+          "$ref": "#/ScanIssue"
+        }
+      }
+    }
+  },
+  "Snapshot": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hasData",
+      "busy",
+      "revision",
+      "planned",
+      "attempts",
+      "captures",
+      "analyses",
+      "reports",
+      "fixtures",
+      "at",
+      "moments",
+      "dates",
+      "sources",
+      "assets",
+      "intents",
+      "rows",
+      "scan"
+    ],
+    "properties": {
+      "hasData": {
+        "description": "当前模拟时点全局是否有可见任务或报表快照，不受列表和范围筛选影响。",
+        "type": "boolean"
+      },
+      "busy": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "planned": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "attempts": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "captures": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "analyses": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reports": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "fixtures": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "at": {
+        "type": "string"
+      },
+      "moments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dates": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Source"
+        }
+      },
+      "assets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Asset"
+        }
+      },
+      "intents": {
+        "type": "array",
+        "items": {
+          "$ref": "#/Intent"
+        }
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "$ref": "./shared.json#/TaskRow"
+        }
+      },
+      "scan": {
+        "nullable": true,
+        "allOf": [
+          {
+            "$ref": "#/Scan"
+          }
+        ]
+      }
+    }
+  },
+  "SnapshotResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/Snapshot"
+      }
+    }
+  }
+}

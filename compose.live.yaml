@@ -1,0 +1,23 @@
+# Explicit opt-in overlay only. The default demo and smoke stack never mount a grant.
+services:
+  business:
+    environment:
+      AI_LIVE_ENABLED: ${AI_LIVE_ENABLED:-false}
+      AI_PROTOCOL: ${AI_PROTOCOL-chat-completions}
+      AI_BASE_URL: ${AI_BASE_URL:?Set an approved model API base URL}
+      AI_MODEL: ${AI_MODEL:?Set an approved model name}
+      AI_API_KEY: ${AI_API_KEY:?Set a business-service-only API key}
+      AI_RESPONSE_FORMAT: ${AI_RESPONSE_FORMAT-json_schema}
+      AI_TOKEN_PARAMETER: ${AI_TOKEN_PARAMETER-max_tokens}
+      AI_CONNECT_TIMEOUT: ${AI_CONNECT_TIMEOUT-3s}
+      AI_REQUEST_TIMEOUT: ${AI_REQUEST_TIMEOUT-60s}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS-5000}
+      AI_AUTHORIZATION_FILE: /run/analysis/grant.json
+    volumes:
+      - type: bind
+        # Mount a dedicated directory so atomic grant replacement and removal are visible.
+        source: ${AI_AUTHORIZATION_DIR:?Set a dedicated absolute grant directory}
+        target: /run/analysis
+        read_only: true
+        bind:
+          create_host_path: false

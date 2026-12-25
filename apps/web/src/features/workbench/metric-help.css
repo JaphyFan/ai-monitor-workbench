@@ -1,0 +1,78 @@
+.pageTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pageTitle button.iconButton.metricHelp {
+  width: auto;
+  min-width: var(--control);
+  padding-inline: var(--space-2);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pageTitle button.iconButton.metricHelp:is(:hover, :focus-visible) {
+  color: var(--primary);
+}
+.pageTitle .metricHelp .semi-button-content {
+  gap: var(--space-1);
+}
+@media (max-width: 540px) {
+  .metricHelpLabel {
+    display: none;
+  }
+  .pageTitle button.iconButton.metricHelp {
+    padding: 0;
+  }
+}
+.workbenchDialog .metricGuide {
+  width: 660px;
+}
+.metricRules {
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  line-height: 1.6;
+}
+.metricRules section + section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--rule);
+}
+.metricRules dl,
+.metricRules section p {
+  margin-top: var(--space-2);
+}
+.metricRules section p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.metricRules dl > div {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: var(--space-3);
+  padding-block: 5px;
+}
+.metricRules dt {
+  font-weight: 500;
+  color: var(--ink);
+}
+.metricRules dd {
+  text-wrap: pretty;
+}
+@media (max-width: 630px) {
+  .metricRules {
+    padding: var(--space-4);
+  }
+  .metricRules dl > div {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+  .metricRules dt {
+    font-weight: 600;
+  }
+  .metricRules dl > div + div {
+    border-top: 1px solid var(--rule);
+  }
+}

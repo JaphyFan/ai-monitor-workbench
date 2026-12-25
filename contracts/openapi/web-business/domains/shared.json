@@ -1,0 +1,149 @@
+{
+  "TaskRow": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "asset",
+      "brand",
+      "platform",
+      "day",
+      "due",
+      "delivery",
+      "first",
+      "problem",
+      "action",
+      "state",
+      "capture",
+      "attempts",
+      "version",
+      "executed",
+      "collected",
+      "analyzed",
+      "effective",
+      "mentioned",
+      "recommended",
+      "past",
+      "busy",
+      "readOnly",
+      "domains",
+      "risks",
+      "warnings"
+    ],
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "asset": {
+        "type": "string"
+      },
+      "brand": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "day": {
+        "type": "string"
+      },
+      "due": {
+        "type": "string"
+      },
+      "delivery": {
+        "type": "string"
+      },
+      "first": {
+        "type": "string"
+      },
+      "problem": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      },
+      "capture": {
+        "type": "string"
+      },
+      "attempts": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "executed": {
+        "type": "boolean"
+      },
+      "collected": {
+        "type": "boolean"
+      },
+      "analyzed": {
+        "type": "boolean"
+      },
+      "effective": {
+        "type": "boolean"
+      },
+      "mentioned": {
+        "type": "boolean"
+      },
+      "recommended": {
+        "type": "boolean"
+      },
+      "past": {
+        "type": "boolean"
+      },
+      "busy": {
+        "type": "boolean"
+      },
+      "readOnly": {
+        "type": "boolean"
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "risks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "WorkbenchError": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "code",
+      "requestId"
+    ],
+    "properties": {
+      "code": {
+        "type": "string",
+        "enum": [
+          "INVALID_INPUT",
+          "LOCAL_ONLY",
+          "LIVE_NOT_ALLOWED",
+          "NOT_FOUND",
+          "CONFLICT",
+          "UNAVAILABLE"
+        ]
+      },
+      "requestId": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "readStatus": {
+    "get": {
+      "operationId": "readStatus",
+      "parameters": [
+        {
+          "name": "X-Request-ID",
+          "in": "header",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Local analysis queue",
+          "headers": {
+            "X-Request-ID": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/Status"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Queue unavailable",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/Problem"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "Status": {
+    "type": "object",
+    "required": [
+      "pending",
+      "mode",
+      "requestId",
+      "liveState",
+      "liveModel"
+    ],
+    "properties": {
+      "pending": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "mock"
+        ]
+      },
+      "requestId": {
+        "type": "string"
+      },
+      "liveState": {
+        "type": "string",
+        "enum": [
+          "disabled",
+          "unconfigured",
+          "configured",
+          "exhausted"
+        ],
+        "description": "Local configuration and quota only. The selected capture requires a separate authorization check."
+      },
+      "liveModel": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "additionalProperties": false
+  },
+  "Problem": {
+    "type": "object",
+    "required": [
+      "code",
+      "status",
+      "requestId"
+    ],
+    "properties": {
+      "code": {
+        "type": "string",
+        "enum": [
+          "QUEUE_UNAVAILABLE"
+        ]
+      },
+      "status": {
+        "type": "integer"
+      },
+      "requestId": {
+        "type": "string"
+      }
+    }
+  }
+}

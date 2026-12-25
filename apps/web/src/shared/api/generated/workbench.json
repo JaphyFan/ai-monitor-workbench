@@ -1,0 +1,1145 @@
+{
+  "Status": {
+    "type": "object",
+    "required": [
+      "pending",
+      "mode",
+      "requestId",
+      "liveState",
+      "liveModel"
+    ],
+    "properties": {
+      "pending": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "mock"
+        ]
+      },
+      "requestId": {
+        "type": "string"
+      },
+      "liveState": {
+        "type": "string",
+        "enum": [
+          "disabled",
+          "unconfigured",
+          "configured",
+          "exhausted"
+        ],
+        "description": "Local configuration and quota only. The selected capture requires a separate authorization check."
+      },
+      "liveModel": {
+        "type": "string",
+        "nullable": true
+      }
+    },
+    "additionalProperties": false
+  },
+  "Source": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "connector_id",
+      "platform",
+      "collection_mode",
+      "endpoint",
+      "rate_limit_per_minute",
+      "enabled"
+    ],
+    "properties": {
+      "connector_id": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "collection_mode": {
+        "type": "string"
+      },
+      "endpoint": {
+        "type": "string"
+      },
+      "rate_limit_per_minute": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Asset": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "asset_id",
+      "asset_name",
+      "brand_id",
+      "brand_name",
+      "official_domain",
+      "tenant_id",
+      "active"
+    ],
+    "properties": {
+      "asset_id": {
+        "type": "string"
+      },
+      "asset_name": {
+        "type": "string"
+      },
+      "brand_id": {
+        "type": "string"
+      },
+      "brand_name": {
+        "type": "string"
+      },
+      "official_domain": {
+        "type": "string"
+      },
+      "tenant_id": {
+        "type": "string"
+      },
+      "active": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Intent": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "intent_id",
+      "asset_id",
+      "question",
+      "intent_type",
+      "scenario"
+    ],
+    "properties": {
+      "intent_id": {
+        "type": "string"
+      },
+      "asset_id": {
+        "type": "string"
+      },
+      "question": {
+        "type": "string"
+      },
+      "intent_type": {
+        "type": "string"
+      },
+      "scenario": {
+        "type": "string"
+      }
+    }
+  },
+  "TaskRow": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "asset",
+      "brand",
+      "platform",
+      "day",
+      "due",
+      "delivery",
+      "first",
+      "problem",
+      "action",
+      "state",
+      "capture",
+      "attempts",
+      "version",
+      "executed",
+      "collected",
+      "analyzed",
+      "effective",
+      "mentioned",
+      "recommended",
+      "past",
+      "busy",
+      "readOnly",
+      "domains",
+      "risks",
+      "warnings"
+    ],
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "asset": {
+        "type": "string"
+      },
+      "brand": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "day": {
+        "type": "string"
+      },
+      "due": {
+        "type": "string"
+      },
+      "delivery": {
+        "type": "string"
+      },
+      "first": {
+        "type": "string"
+      },
+      "problem": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      },
+      "capture": {
+        "type": "string"
+      },
+      "attempts": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "executed": {
+        "type": "boolean"
+      },
+      "collected": {
+        "type": "boolean"
+      },
+      "analyzed": {
+        "type": "boolean"
+      },
+      "effective": {
+        "type": "boolean"
+      },
+      "mentioned": {
+        "type": "boolean"
+      },
+      "recommended": {
+        "type": "boolean"
+      },
+      "past": {
+        "type": "boolean"
+      },
+      "busy": {
+        "type": "boolean"
+      },
+      "readOnly": {
+        "type": "boolean"
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "risks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "Attempt": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "attempt_id",
+      "task_key",
+      "state",
+      "queued_at",
+      "error_code",
+      "action",
+      "before_state",
+      "after_state",
+      "capture_id",
+      "finished_at",
+      "result_version",
+      "attempt_no"
+    ],
+    "properties": {
+      "attempt_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      },
+      "queued_at": {
+        "type": "string"
+      },
+      "error_code": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "before_state": {
+        "type": "string"
+      },
+      "after_state": {
+        "type": "string"
+      },
+      "capture_id": {
+        "type": "string"
+      },
+      "finished_at": {
+        "type": "string",
+        "nullable": true
+      },
+      "result_version": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      },
+      "attempt_no": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "Capture": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "capture_id",
+      "task_key",
+      "asset_id",
+      "platform",
+      "business_date",
+      "intent_id",
+      "question",
+      "raw_answer",
+      "source_url",
+      "captured_at",
+      "http_status",
+      "payload_valid"
+    ],
+    "properties": {
+      "capture_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "asset_id": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "business_date": {
+        "type": "string"
+      },
+      "intent_id": {
+        "type": "string"
+      },
+      "question": {
+        "type": "string"
+      },
+      "raw_answer": {
+        "type": "string"
+      },
+      "source_url": {
+        "type": "string"
+      },
+      "captured_at": {
+        "type": "string"
+      },
+      "http_status": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      },
+      "payload_valid": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Result": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "result_id",
+      "task_key",
+      "capture_id",
+      "model_mode",
+      "evidence_text",
+      "summary",
+      "analyzed_at",
+      "brand_mentioned",
+      "recommended",
+      "citation_urls",
+      "risk_flags",
+      "result_version"
+    ],
+    "properties": {
+      "result_id": {
+        "type": "string"
+      },
+      "task_key": {
+        "type": "string"
+      },
+      "capture_id": {
+        "type": "string"
+      },
+      "model_mode": {
+        "type": "string",
+        "enum": [
+          "seed_mock",
+          "mock",
+          "live"
+        ]
+      },
+      "evidence_text": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "analyzed_at": {
+        "type": "string"
+      },
+      "brand_mentioned": {
+        "type": "boolean"
+      },
+      "recommended": {
+        "type": "boolean"
+      },
+      "citation_urls": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "risk_flags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "result_version": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "Checked": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "value",
+      "problem"
+    ],
+    "properties": {
+      "value": {
+        "$ref": "#/components/schemas/Result"
+      },
+      "problem": {
+        "type": "string"
+      }
+    }
+  },
+  "Detail": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "row",
+      "attempts",
+      "captures",
+      "versions",
+      "liveOptions",
+      "invocations"
+    ],
+    "properties": {
+      "row": {
+        "$ref": "#/components/schemas/TaskRow"
+      },
+      "attempts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Attempt"
+        }
+      },
+      "captures": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Capture"
+        }
+      },
+      "versions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Checked"
+        }
+      },
+      "liveOptions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/LiveOption"
+        },
+        "description": "One entry per visible capture."
+      },
+      "invocations": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Invocation"
+        },
+        "description": "At most one entry per visible workbench attempt, including failed attempts without a version."
+      }
+    }
+  },
+  "Difference": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "brand",
+      "platform",
+      "day",
+      "at",
+      "expected",
+      "actualExpected",
+      "reported",
+      "actual",
+      "reportedRate",
+      "actualRate"
+    ],
+    "properties": {
+      "brand": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "day": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "expected": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "actualExpected": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reported": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "actual": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reportedRate": {
+        "type": "number",
+        "nullable": true
+      },
+      "actualRate": {
+        "type": "number",
+        "nullable": true
+      }
+    }
+  },
+  "ScanIssue": {
+    "description": "巡检时有待恢复问题或历史告警的任务。每项任务只出现一次，保留当时的尝试和分析记录标识。",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "problem",
+      "warnings",
+      "attemptIds",
+      "resultIds"
+    ],
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "problem": {
+        "description": "巡检时待恢复的主要原因。仅有历史告警时为空字符串。",
+        "type": "string"
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "attemptIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "resultIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "Scan": {
+    "description": "原巡检的固定结果。当前待恢复数从 Snapshot.rows 中有问题的任务计算。",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "scope",
+      "time",
+      "total",
+      "missing",
+      "duplicates",
+      "evidence",
+      "citations",
+      "checked",
+      "differences",
+      "issues"
+    ],
+    "properties": {
+      "scope": {
+        "type": "string"
+      },
+      "time": {
+        "type": "string"
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "missing": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "duplicates": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "evidence": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "citations": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "checked": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "differences": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Difference"
+        }
+      },
+      "issues": {
+        "description": "原巡检问题和告警明细。空数组表示未发现问题或告警，null 表示旧巡检仅保存了摘要。",
+        "type": "array",
+        "nullable": true,
+        "items": {
+          "$ref": "#/components/schemas/ScanIssue"
+        }
+      }
+    }
+  },
+  "Snapshot": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hasData",
+      "busy",
+      "revision",
+      "planned",
+      "attempts",
+      "captures",
+      "analyses",
+      "reports",
+      "fixtures",
+      "at",
+      "moments",
+      "dates",
+      "sources",
+      "assets",
+      "intents",
+      "rows",
+      "scan"
+    ],
+    "properties": {
+      "hasData": {
+        "description": "当前模拟时点全局是否有可见任务或报表快照，不受列表和范围筛选影响。",
+        "type": "boolean"
+      },
+      "busy": {
+        "type": "boolean"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "planned": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "attempts": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "captures": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "analyses": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reports": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "fixtures": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "at": {
+        "type": "string"
+      },
+      "moments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dates": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Source"
+        }
+      },
+      "assets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Asset"
+        }
+      },
+      "intents": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Intent"
+        }
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/TaskRow"
+        }
+      },
+      "scan": {
+        "nullable": true,
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Scan"
+          }
+        ]
+      }
+    }
+  },
+  "Command": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "action",
+      "analysisMode",
+      "task",
+      "capture",
+      "at",
+      "asset",
+      "platform",
+      "from",
+      "to",
+      "revision",
+      "fail"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "check",
+          "import",
+          "inspect",
+          "parse",
+          "collect",
+          "retry",
+          "time"
+        ]
+      },
+      "task": {
+        "type": "string"
+      },
+      "capture": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "asset": {
+        "type": "string"
+      },
+      "platform": {
+        "type": "string"
+      },
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "fail": {
+        "type": "boolean"
+      },
+      "analysisMode": {
+        "type": "string",
+        "enum": [
+          "none",
+          "mock",
+          "live"
+        ],
+        "description": "parse accepts mock or live. collect and retry require mock. Other actions including import require none. Live cannot simulate failure."
+      }
+    }
+  },
+  "Receipt": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "success",
+      "message",
+      "scanId"
+    ],
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "message": {
+        "type": "string"
+      },
+      "scanId": {
+        "description": "有巡检结果时返回巡检标识。当前范围没有任务和可核对报表时，巡检成功并返回空字符串，message 说明原因。其他操作也返回空字符串。",
+        "type": "string"
+      }
+    }
+  },
+  "WorkbenchError": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "code",
+      "requestId"
+    ],
+    "properties": {
+      "code": {
+        "type": "string",
+        "enum": [
+          "INVALID_INPUT",
+          "LOCAL_ONLY",
+          "LIVE_NOT_ALLOWED",
+          "NOT_FOUND",
+          "CONFLICT",
+          "UNAVAILABLE"
+        ]
+      },
+      "requestId": {
+        "type": "string"
+      }
+    }
+  },
+  "SnapshotResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/components/schemas/Snapshot"
+      }
+    }
+  },
+  "DetailResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/components/schemas/Detail"
+      }
+    }
+  },
+  "ReceiptResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/components/schemas/Receipt"
+      }
+    }
+  },
+  "ImportFile": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file",
+      "demo"
+    ],
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "demo": {
+        "type": "boolean"
+      }
+    }
+  },
+  "ImportConfirmation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "file",
+      "demo",
+      "digest",
+      "command"
+    ],
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "demo": {
+        "type": "boolean"
+      },
+      "digest": {
+        "type": "string"
+      },
+      "command": {
+        "$ref": "#/components/schemas/Command"
+      }
+    }
+  },
+  "ImportSkip": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "section",
+      "key",
+      "reason"
+    ],
+    "properties": {
+      "section": {
+        "type": "string"
+      },
+      "key": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  },
+  "ImportCount": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "section",
+      "total",
+      "added"
+    ],
+    "properties": {
+      "section": {
+        "type": "string"
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "added": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "ImportPreview": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "revision",
+      "digest",
+      "error",
+      "planned",
+      "from",
+      "to",
+      "added",
+      "skipped",
+      "counts"
+    ],
+    "properties": {
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "digest": {
+        "type": "string"
+      },
+      "error": {
+        "type": "string"
+      },
+      "planned": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "added": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "skipped": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ImportSkip"
+        }
+      },
+      "counts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ImportCount"
+        }
+      }
+    }
+  },
+  "ImportPreviewResponse": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "requestId",
+      "data"
+    ],
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "data": {
+        "$ref": "#/components/schemas/ImportPreview"
+      }
+    }
+  },
+  "LiveOption": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "captureId",
+      "allowed",
+      "reason"
+    ],
+    "properties": {
+      "captureId": {
+        "type": "string"
+      },
+      "allowed": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Empty when allowed, otherwise the user-facing reason."
+      }
+    }
+  },
+  "Invocation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "attemptId",
+      "mode",
+      "model",
+      "durationMs"
+    ],
+    "properties": {
+      "attemptId": {
+        "type": "string"
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "mock",
+          "live"
+        ]
+      },
+      "model": {
+        "type": "string",
+        "nullable": true
+      },
+      "durationMs": {
+        "type": "integer",
+        "minimum": 0,
+        "nullable": true
+      }
+    }
+  }
+}

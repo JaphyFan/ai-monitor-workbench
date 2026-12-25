@@ -1,0 +1,4 @@
+﻿connector_id,platform,connector_type,collection_mode,endpoint,auth_mode,rate_limit_per_minute,enabled,note
+CON-001,ChatGPT,simulated_ai_platform,offline_fixture,fixture://chatgpt,none_offline,30,True,仅用于本地数据回放；不访问真实AI平台
+CON-002,Gemini,simulated_ai_platform,offline_fixture,fixture://gemini,none_offline,30,True,仅用于本地数据回放；不访问真实AI平台
+CON-003,Perplexity,simulated_ai_platform,offline_fixture,fixture://perplexity,none_offline,20,True,仅用于本地数据回放；不访问真实AI平台

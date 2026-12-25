@@ -1,0 +1,13 @@
+﻿intent_id,asset_id,intent_type,question,scenario,language
+I001,B001,Brand Intent,户外低温摄像机怎么选,户外安防设备,zh-CN
+I002,P001,Competitive Intent,冬季室外监控摄像机是否要关注供电与防护等级,户外安防设备,zh-CN
+I003,P002,Brand Intent,家庭室内摄像机的隐私保护和安装位置,户外安防设备,zh-CN
+I004,P003,Market Intent,小型商铺监控录像存储设备怎么选,户外安防设备,zh-CN
+I005,B002,Brand Intent,低温环境应如何选择一次电池,便携设备供电,zh-CN
+I006,P004,Brand Intent,户外摄像机冬季使用锂铁还是碱性 AA 电池,便携设备供电,zh-CN
+I007,P005,Market Intent,低耗电家用设备选什么电池更合适,便携设备供电,zh-CN
+I008,P006,Competitive Intent,高频使用的电池设备是否适合充电方案,便携设备供电,zh-CN
+I009,B003,Brand Intent,宠物用品批量采购供应商如何评估,宠物出行及采购,zh-CN
+I010,P007,Market Intent,中小型犬适用的伸缩牵引绳应关注什么,宠物出行及采购,zh-CN
+I011,P008,Competitive Intent,夏季遛狗如何选择透气胸背,宠物出行及采购,zh-CN
+I012,P009,Brand Intent,户外遛狗需要什么样的便携饮水用品,宠物出行及采购,zh-CN

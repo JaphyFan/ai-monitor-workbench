@@ -1,0 +1,121 @@
+.board .notice {
+  position: fixed;
+  z-index: 4;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) 6px var(--space-1) var(--space-4);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  overflow-wrap: anywhere;
+  background: var(--semi-color-bg-3);
+  border-radius: var(--semi-border-radius-medium);
+  box-shadow: var(--semi-shadow-elevated);
+}
+.notice .semi-space > .semi-icon {
+  color: var(--semi-color-info);
+}
+.notice .semi-space > button,
+.workbenchDialog .semi-modal-close {
+  flex-shrink: 0;
+}
+
+/* 共用 Semi Modal 的焦点管理、遮罩和滚动锁。 */
+.workbenchDialog .semi-modal {
+  width: auto;
+  min-width: 0;
+}
+.workbenchDialog .semi-modal-content {
+  padding: 0;
+  max-height: calc(100dvh - 72px);
+  max-width: 96vw;
+  color: var(--text);
+}
+.workbenchDialog .semi-modal:has(.drawer) {
+  margin: 0 0 0 auto;
+}
+.workbenchDialog .semi-modal:has(.sidebarMenu) {
+  margin: 0;
+}
+.workbenchDialog :is(.drawer, .sidebarMenu) {
+  height: 100dvh;
+  max-height: none;
+  max-width: 100vw;
+  border-radius: 0;
+}
+.workbenchDialog .drawer {
+  width: min(780px, 100vw);
+}
+.workbenchDialog .sidebarMenu {
+  width: min(300px, 88vw);
+  background: var(--rail);
+}
+.workbenchDialog .semi-modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.workbenchDialog .semi-modal-header,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 66px;
+  padding: 14px var(--space-6);
+  gap: var(--space-4);
+}
+.workbenchDialog .semi-modal-header {
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.workbenchDialog .semi-modal-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.foot {
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+.drawer .foot {
+  margin-top: auto;
+}
+.drawerScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+/* 日期范围 */
+.workbenchDialog .settings {
+  width: 500px;
+}
+.board .rangeFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: var(--space-6) var(--space-6) var(--space-2);
+}
+.rangeFields label {
+  display: block;
+  color: var(--semi-color-text-0);
+  font-weight: 500;
+}
+.rangeFields label > span:first-child {
+  display: block;
+  margin-bottom: 6px;
+}
+.rangeTrigger .semi-button-content {
+  gap: var(--space-2);
+}
+@media (max-width: 420px) {
+  .board .rangeFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.board .rangeHint {
+  padding: var(--space-2) var(--space-6) 22px;
+  color: var(--muted);
+}
